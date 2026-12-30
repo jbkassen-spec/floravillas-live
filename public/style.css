@@ -107,11 +107,29 @@ footer :focus-visible { outline-color: #fff; }
 .hero > img, .cover img { position: absolute; inset: 0; height: 100%; }
 .hero { display: grid; align-items: end; justify-items: start; min-height: min(46rem, 100svh); padding-block-start: calc(var(--top) + 6rem); }
 .hero-sheet { position: relative; display: grid; justify-items: start; gap: var(--s2); max-width: calc(36rem + max(1.25rem, (100vw - 77.5rem) / 2)); padding: clamp(2rem, 4vw, 3rem) clamp(1.5rem, 4vw, 3.5rem) clamp(1.75rem, 3vw, 2.5rem) max(1.25rem, (100vw - 77.5rem) / 2); border-start-end-radius: 6px; background: var(--bg); }
+.hero-sheet .headline { font-size: var(--t-display); font-weight: 500; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+.hero-sheet h1 { font-size: var(--t-lead); line-height: 1.4; letter-spacing: 0; }
 .hero-sheet a { padding-block: 0.625rem; font-weight: 500; }
 .cover { height: 15rem; }
 .cover img { object-position: 50% 62%; }
 .sheet { position: relative; width: min(100% - 2.5rem, 72.5rem); margin-block-start: -3.5rem; padding: clamp(1.75rem, 3.5vw, 2.75rem) clamp(1.25rem, 4vw, 3rem) var(--s4); border-radius: 6px 6px 0 0; background: var(--bg); }
 .block.sheet.first { padding-block-start: clamp(1.75rem, 3.5vw, 2.75rem); }
+
+/* Guides and breadcrumbs */
+.crumbs { margin-block-end: var(--s2); font-size: var(--t-small); }
+.crumbs ol { display: flex; flex-wrap: wrap; align-items: baseline; margin: 0; padding: 0; list-style: none; }
+.crumbs li + li::before { content: "/"; margin-inline: 0.625rem; color: var(--muted); }
+.crumbs a { display: inline-block; padding-block: 0.375rem; }
+.crumbs span { color: var(--muted); }
+.guide h2 { margin-block: var(--s4) var(--s2); }
+.guide > p, .guide > ul, .guide > ol { max-width: 44rem; }
+.guide > p + p { margin-block-start: var(--s2); }
+.guide > ul, .guide > ol { padding-inline-start: 1.25rem; list-style: disc; }
+.guide > ol { margin: 0; list-style: decimal; }
+.guide > ul li + li, .guide > ol li + li { margin-block-start: var(--s1); }
+.after { margin-block-start: var(--s2); }
+.more-units { padding-block-start: 0; }
+.more-units h2 { margin-block-end: var(--s3); }
 
 /* Unit lists */
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--s1) var(--s3); }

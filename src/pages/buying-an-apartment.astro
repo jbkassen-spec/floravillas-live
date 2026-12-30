@@ -1,0 +1,65 @@
+---
+import Page from '../layouts/Page.astro';
+import Crumbs from '../components/Crumbs.astro';
+import units from '../data/units.json';
+import { inOrder, lowestPrice, rand } from '../data/format.js';
+import { site } from '../data/site.js';
+const trail = [['Buying an apartment', 'buying-an-apartment.html']];
+const all = inOrder(units);
+const levies = units.map((u) => u.levies).filter(Boolean);
+const rates = units.map((u) => u.rates).filter(Boolean);
+const top = Math.max(...all.filter((u) => u.status === 'For sale').map((u) => u.price));
+const ld = (url) => [{
+  '@type': 'WebPage',
+  name: 'Buying an apartment at Flora Villas',
+  url: url('buying-an-apartment.html'),
+  dateModified: site.updated.guides,
+  inLanguage: 'en-ZA',
+  isPartOf: { '@id': url('./#website') },
+  about: { '@id': url('./#complex') },
+}];
+---
+<Page cover="b16" {ld} crumbs={trail} title="Buying an apartment at Flora Villas: prices, levies and costs" description={`What an apartment at Flora Villas in Roodepoort costs: asking prices from ${rand(lowestPrice(units))}, levies, rates, transfer costs, and what to ask before you make an offer.`}>
+  <article class="wrap block first sheet guide">
+    <Crumbs {trail} />
+    <h1>Buying an apartment at Flora Villas</h1>
+    <p class="lead">Asking prices run from {rand(lowestPrice(units))} to {rand(top)} for two bedrooms and one bathroom. Here is what you pay, once and every month, and what to check first.</p>
+
+    <h2>Prices and monthly costs</h2>
+    <table>
+      <thead><tr><th scope="col">Apartment</th><th scope="col">Price</th><th scope="col">Levies a month</th><th scope="col">Rates a month</th></tr></thead>
+      <tbody>{all.map((u) => <tr><td data-l="Apartment"><span><a href={`${u.slug}.html`}>{u.name}</a>{u.status !== 'For sale' && `, ${u.status.toLowerCase()}`}</span></td><td data-l="Price">{rand(u.price)}</td><td data-l="Levies">{u.levies ? rand(u.levies) : 'Not advertised'}</td><td data-l="Rates">{u.rates ? rand(u.rates) : 'Not advertised'}</td></tr>)}</tbody>
+    </table>
+    <p class="muted note">As advertised, checked on {site.pricesChecked}. Confirm every amount with the agency.</p>
+
+    <h2>What you pay once</h2>
+    <ul>
+      <li><strong>Transfer duty: nothing at these prices.</strong> SARS charges 0% on property up to {rand(1210000)}. <a href="https://www.sars.gov.za/tax-rates/transfer-duty/" rel="noopener">See the SARS table</a>.</li>
+      <li><strong>Transfer costs.</strong> You pay the attorney who registers the apartment in your name. The seller usually chooses the attorney.</li>
+      <li><strong>Bond costs.</strong> With a home loan, you also pay to register the bond. Ask the bank and the attorney for a written quote.</li>
+    </ul>
+
+    <h2>What you pay every month</h2>
+    <ul>
+      <li><strong>Levies</strong>, advertised from {rand(Math.min(...levies))} to {rand(Math.max(...levies))}. In a sectional title complex, levies generally pay for insurance of the buildings, maintenance, security, management and the electricity of the shared areas.</li>
+      <li><strong>Municipal rates</strong>, advertised from {rand(Math.min(...rates))} to {rand(Math.max(...rates))}.</li>
+      <li><strong>Your own electricity and water</strong>, and insurance for what you keep in the apartment.</li>
+    </ul>
+
+    <h2>What to ask before you make an offer</h2>
+    <ol>
+      <li>A recent levy statement for that apartment, showing any special levy.</li>
+      <li>The complex’s conduct rules, above all on pets, parking and letting.</li>
+      <li>The body corporate’s latest financial statements and the balance in its reserve fund.</li>
+      <li>Which parking bay goes with the apartment, and whether that is in writing.</li>
+      <li>When the electrical certificate was issued. The seller must provide a valid one.</li>
+    </ol>
+
+    <h2>How the transfer works</h2>
+    <p>Once you and the seller have signed, the attorney collects the papers and lodges them at the Deeds Office. An apartment in a complex cannot be transferred until the body corporate certifies that the seller’s levies are paid, or that payment is arranged.</p>
+    <p class="muted note">This page is general information, not legal or financial advice.</p>
+
+    <h2>Next step</h2>
+    <p><a href="units.html">See the apartments for sale</a>, or read about <a href="florida-roodepoort.html">living in Florida, Roodepoort</a>.</p>
+  </article>
+</Page>

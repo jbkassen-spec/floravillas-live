@@ -1,6 +1,6 @@
 ---
 import photos from '../data/photos.json';
 const { id, alt = '', sizes = '100vw', eager = false, ...rest } = Astro.props;
-const [width, height] = photos[id];
+const [width, height, name] = photos[id];
 ---
-<img src={`img/${id}-1400.webp`} srcset={`img/${id}-640.webp 640w, img/${id}-1400.webp 1400w`} {width} {height} {sizes} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} decoding="async" {...rest} />
+<img src={`img/${name}-1400.webp`} srcset={`img/${name}-640.webp 640w, img/${name}-1400.webp 1400w`} {width} {height} {sizes} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} decoding="async" {...rest} />
