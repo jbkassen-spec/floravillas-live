@@ -84,3 +84,7 @@ test('no placeholders remain, and resident-only addresses stay on the residents 
   }
   for (const page of ['privacy.html', 'terms.html', 'cookies.html']) assert.match(read(page), /compliance@floravillas\.co\.za/);
 });
+
+test('unit slugs match the pattern the deploy step cleans up', () => {
+  for (const u of units) assert.match(u.slug, /^unit-|-unit$/);
+});
