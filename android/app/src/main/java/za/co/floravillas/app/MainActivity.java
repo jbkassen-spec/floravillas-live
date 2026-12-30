@@ -3,7 +3,6 @@ package za.co.floravillas.app;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -73,9 +72,8 @@ public class MainActivity extends ComponentActivity {
         page.addView(offline);
         setContentView(page);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        WindowCompat.getInsetsController(getWindow(), page).setAppearanceLightStatusBars(!night);
-        WindowCompat.getInsetsController(getWindow(), page).setAppearanceLightNavigationBars(!night);
+        WindowCompat.getInsetsController(getWindow(), page).setAppearanceLightStatusBars(true);
+        WindowCompat.getInsetsController(getWindow(), page).setAppearanceLightNavigationBars(true);
         ViewCompat.setOnApplyWindowInsetsListener(page, (view, insets) -> {
             Insets edge = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             view.setPadding(edge.left, edge.top, edge.right, edge.bottom);

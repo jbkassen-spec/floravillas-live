@@ -1,10 +1,9 @@
 {
   const root = document.documentElement;
 
-  // Light or dark: follow the device until the visitor chooses.
+  // Light, until the visitor chooses dark.
   document.getElementById('theme').addEventListener('click', () => {
-    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    const next = dark ? 'light' : 'dark';
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
     const apply = () => { root.dataset.theme = next; };
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
     else apply();
