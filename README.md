@@ -5,7 +5,7 @@ Public site for the Flora Villas complex, 1 Hull Street, Florida, Roodepoort. Bu
 ```sh
 npm ci
 npm run dev      # local preview
-npm run build    # writes dist/
+npm run build    # writes dist/, which is committed and deployed
 npm test         # checks dist/, so build first
 ```
 
@@ -17,6 +17,6 @@ Edit `src/data/units.json`. Each unit needs a `slug`, `price`, `status` (`For sa
 
 All colours, sizes and spacing are tokens at the top of `public/style.css`. One typeface (Hanken Grotesk, self-hosted), one blue, light and dark. The logo in `src/data/logo.json` was traced from the sign on the entrance wall.
 
-## Publish
+## Branches and releases
 
-See `docs/afrihost.md`. Builds without `SITE_URL` ask search engines not to index them.
+`main` is the live version, and cPanel deploys from it. Make each change on its own branch, run `npm run build`, commit the source and `dist/` together, and open a pull request. Delete the branch after merging. See `docs/afrihost.md` for the deploy steps.
