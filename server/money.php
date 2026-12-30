@@ -167,7 +167,7 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
             $u = requireUser();
             $b = q('SELECT * FROM bills WHERE id = ?', [$id])->fetch();
             // The same answer for "not yours" and "does not exist".
-            if (!$b || !$b['file'] || ((int) $b['user_id'] !== (int) $u['id'] && $u['role'] !== 'admin')) {
+            if (!$b || !$b['file'] || ((int) $b['user_id'] !== (int) $u['id'] && !in_array($u['role'], ['admin', 'shareholder'], true))) {
                 throw new Fail(404, 'That bill was not found.');
             }
             $file = filesDir() . '/' . $b['file'];
@@ -186,11 +186,11 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
             send(200, ['meters' => $u['unit'] ? metersOf($u['unit'], $since) : []]);
 
         case 'GET admin/bills':
-            requireAdmin();
+            $viewer = requireRole('admin', 'shareholder');
             $months = q('SELECT DISTINCT period FROM bills ORDER BY period DESC')->fetchAll(PDO::FETCH_COLUMN);
             $month = is_string($_GET['period'] ?? null) && in_array($_GET['period'], $months, true) ? $_GET['period'] : ($months[0] ?? null);
             $rows = q('SELECT b.*, u.first_name, u.last_name, u.login FROM bills b JOIN users u ON u.id = b.user_id WHERE b.period = ? ORDER BY CAST(b.unit AS UNSIGNED), b.unit, b.id', [$month])->fetchAll();
-            send(200, ['months' => $months, 'month' => $month, 'bills' => array_map(fn ($b) => billRow($b) + ['name' => "{$b['first_name']} {$b['last_name']}", 'login' => $b['login']], $rows)]);
+            send(200, ['months' => $months, 'month' => $month, 'bills' => array_map(fn ($b) => hideContacts(billRow($b) + ['name' => "{$b['first_name']} {$b['last_name']}", 'login' => $b['login']], $viewer), $rows)]);
 
         case 'POST admin/bills':
             $admin = requireAdmin();
@@ -247,11 +247,13 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
             send(200, ['ok' => true]);
 
         case 'GET admin/meters':
-            requireAdmin();
+            $viewer = requireRole('admin', 'shareholder', 'reader');
             $out = [];
             foreach (q('SELECT DISTINCT unit FROM meters ORDER BY CAST(unit AS UNSIGNED), unit')->fetchAll(PDO::FETCH_COLUMN) as $unit) {
                 foreach (metersOf($unit, null) as $m) {
-                    $out[] = ['readings' => array_slice($m['readings'], 0, 2)] + $m;
+                    // The meter reader needs the numbers, not who lives there.
+                    $two = array_map(fn ($r) => $viewer['role'] === 'reader' ? array_diff_key($r, ['owner' => 1]) : $r, array_slice($m['readings'], 0, 2));
+                    $out[] = ['readings' => $two] + $m;
                 }
             }
             send(200, ['meters' => $out, 'progress' => monthProgress()]);

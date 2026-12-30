@@ -47,6 +47,11 @@
     }
   });
 
+  /** Where each kind of login starts. */
+  const homes = { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'] };
+  /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
+  const staff = document.querySelector('.subnav') ? api('me').then(({ user }) => { document.body.dataset.role = user.role; }) : null;
+  staff?.catch(() => {}); // each page reports the problem itself
   const same = (f) => { if (f.password !== f.again) throw new Error('The two new passwords are not the same.'); };
   const toSignIn = () => location.replace('sign-in.html');
   for (const b of document.querySelectorAll('[data-sign-out]')) b.addEventListener('click', async () => {
@@ -79,7 +84,7 @@
   onSubmit($('signin'), async (f) => {
     try {
       const { user } = await api('login', { login: f.login, password: f.password });
-      location.assign(user.role === 'admin' && !user.must_change ? 'admin.html' : 'account.html');
+      location.assign(homes[user.role] && !user.must_change ? homes[user.role][0] : 'account.html');
     } finally {
       $('password').value = '';
     }
@@ -99,7 +104,9 @@
     $('home').hidden = user.must_change;
     if (user.must_change) return $('new1').focus();
     $('hello').textContent = `Hello, ${user.first_name}`;
-    $('to-admin').hidden = user.role !== 'admin';
+    const [href, label] = homes[user.role] || [];
+    $('to-admin').hidden = !href;
+    if (href) Object.assign($('to-admin').firstElementChild, { href, textContent: label });
     api('bills').then(showBills, (err) => { $('owed').textContent = err.message; });
     api('meters').then(showMeters, (err) => { $('meters').textContent = err.message; });
     $('confirm').hidden = user.details_confirmed;
@@ -120,6 +127,7 @@
       el('div', {}, el('p', { textContent: rand(b.cents) }), el('p', { className: 'muted', textContent: billState(b) })),
       el('div', { className: 'row-actions' }, b.has_file ? el('a', { href: `api/bills/${b.id}/file`, textContent: 'Download PDF' }) : null))));
   };
+  const roleNames = { shareholder: 'shareholder', admin: 'admin or trustee', reader: 'meter reader' };
   const showMeters = ({ meters }) => {
     $('meters').replaceChildren(...(meters.length ? meters.map((m) => el('div', { className: 'meter' },
       el('h3', { textContent: `${m.kind === 'water' ? 'Water' : 'Electricity'}${m.active ? '' : ', old meter'}` }),
@@ -195,14 +203,14 @@
       const find = $('find').value.trim().toLowerCase();
       const shown = people.filter((p) => !find || [p.first_name, p.last_name, `${p.first_name} ${p.last_name}`, p.unit, p.email, p.login].some((v) => (v || '').toLowerCase().includes(find)));
       $('people').replaceChildren(...shown.map((p) => {
-        const edit = el('button', { type: 'button', textContent: 'Edit' });
-        const reset = el('button', { type: 'button', textContent: 'New password' });
-        const active = el('button', { type: 'button', textContent: p.active ? 'Switch off' : 'Switch on' });
+        const edit = el('button', { type: 'button', className: 'edit', textContent: 'Edit' });
+        const reset = el('button', { type: 'button', className: 'edit', textContent: 'New password' });
+        const active = el('button', { type: 'button', className: 'edit', textContent: p.active ? 'Switch off' : 'Switch on' });
         edit.addEventListener('click', () => openPerson(p));
         sure(reset, 'Tap again to replace it', () => api(`admin/people/${p.id}/reset`, {}).then((r) => { showSlips(r.slips); return load(); }).catch(fail));
         sure(active, 'Tap again to confirm', () => api(`admin/people/${p.id}/active`, { active: !p.active }).then(load).catch(fail));
         return el('li', {},
-          el('div', {}, el('h3', { textContent: `${p.first_name} ${p.last_name}` }), el('p', { className: 'muted', textContent: [p.unit && `Unit ${p.unit}`, p.relation, p.role !== 'resident' && p.role].filter(Boolean).join(', ') })),
+          el('div', {}, el('h3', { textContent: `${p.first_name} ${p.last_name}` }), el('p', { className: 'muted', textContent: [p.unit && `Unit ${p.unit}`, p.relation, roleNames[p.role]].filter(Boolean).join(', ') })),
           el('div', {}, el('p', { textContent: p.login }), el('p', { className: 'muted', textContent: status(p) })),
           el('div', { className: 'row-actions' }, edit, reset, active));
       }));
@@ -260,7 +268,7 @@
       showSlips(slips);
       await load();
     });
-    load().catch(adminOnly);
+    staff.then(() => load()).catch(adminOnly);
   }
 
   // ---------- admin: bills ----------
@@ -279,15 +287,15 @@
       const sum = (list) => rand(list.reduce((t, b) => t + b.cents, 0));
       $('totals').textContent = data.bills.length ? `${data.bills.length} ${data.bills.length === 1 ? 'bill' : 'bills'}, ${sum(data.bills)} in total. Unpaid: ${sum(data.bills.filter((b) => !b.paid))}.` : 'No bills have been sent yet.';
       $('bill-list').replaceChildren(...data.bills.map((b) => {
-        const paid = el('button', { type: 'button', textContent: b.paid ? 'Mark as unpaid' : 'Mark as paid' });
-        const pdf = el('button', { type: 'button', textContent: b.has_file ? 'Replace PDF' : 'Add PDF' });
-        const away = el('button', { type: 'button', textContent: 'Withdraw' });
+        const paid = el('button', { type: 'button', className: 'edit', textContent: b.paid ? 'Mark as unpaid' : 'Mark as paid' });
+        const pdf = el('button', { type: 'button', className: 'edit', textContent: b.has_file ? 'Replace PDF' : 'Add PDF' });
+        const away = el('button', { type: 'button', className: 'edit', textContent: 'Withdraw' });
         const again = () => load(data.month);
         paid.addEventListener('click', () => api(`admin/bills/${b.id}/paid`, { paid: !b.paid }).then(again).catch(fail));
         pdf.addEventListener('click', () => { fileFor = { id: b.id, again }; $('one-file').click(); });
         sure(away, 'Tap again to withdraw', () => api(`admin/bills/${b.id}/withdraw`, {}).then(again).catch(fail));
         return el('li', {},
-          el('div', {}, el('h3', { textContent: b.unit ? `Unit ${b.unit}` : b.login }), el('p', { className: 'muted', textContent: b.name })),
+          el('div', {}, el('h3', { textContent: b.unit ? `Unit ${b.unit}` : b.name }), el('p', { className: 'muted', textContent: b.name })),
           el('div', {}, el('p', { textContent: `${b.title}, ${rand(b.cents)}` }), el('p', { className: 'muted', textContent: billState(b) })),
           el('div', { className: 'row-actions' }, b.has_file ? el('a', { href: `api/bills/${b.id}/file`, textContent: 'PDF' }) : null, paid, pdf, away));
       }));
@@ -328,7 +336,7 @@
       say(`${sent.length} ${sent.length === 1 ? 'bill' : 'bills'} sent.${missed.length ? ` These PDFs did not upload: ${missed.join(', ')}. Add them from the list below.` : ''}`);
       await load(f.period);
     });
-    load().catch(adminOnly);
+    staff.then(() => load()).catch(adminOnly);
   }
 
   // ---------- admin: meters ----------
@@ -340,7 +348,7 @@
       const shown = meters.filter((m) => !find || m.unit.toLowerCase().startsWith(find));
       $('meter-list').replaceChildren(...shown.map((m) => {
         const [last] = m.readings;
-        const remove = el('button', { type: 'button', textContent: 'Remove last reading' });
+        const remove = el('button', { type: 'button', className: 'edit', textContent: 'Remove last reading' });
         if (last) sure(remove, 'Tap again to remove it', () => api(`admin/readings/${last.id}/remove`, {}).then(load).catch((err) => say(err.message)));
         return el('li', {},
           el('div', {}, el('h3', { textContent: `Unit ${m.unit}` }), el('p', { className: 'muted', textContent: `${m.kind === 'water' ? 'Water' : 'Electricity'}, meter ${m.number}${m.active ? '' : ', replaced'}` })),
@@ -374,7 +382,7 @@
       say(`${saved} ${saved === 1 ? 'reading' : 'readings'} saved.`);
       await load();
     });
-    load().catch(adminOnly);
+    staff.then(() => load()).catch(adminOnly);
   }
 
   // ---------- moving ----------
@@ -427,7 +435,7 @@
     const say = (text) => { $('page-message').textContent = text; };
     const details = (m) => facts([
       ['When', moveDay(m)], ['Resident', `${m.name}, ${m.relation}`], ['Phone', m.phone], ['Email', m.email], ['Vehicle', m.vehicle],
-      ['Owner', `${m.owner_name}, ${m.owner_phone}`], ['Agent', [m.agent_name, m.agency, m.agent_phone].filter(Boolean).join(', ')],
+      ['Owner', [m.owner_name, m.owner_phone].filter(Boolean).join(', ')], ['Agent', [m.agent_name, m.agency, m.agent_phone].filter(Boolean).join(', ')],
       ['Remotes and keys', m.key_note], ['Comb intercom app', m.intercom ? 'Registered' : 'Not registered yet'], ['Signed by', m.signed_name], ['Office note', m.office_note],
     ]);
     const card = (m) => {
@@ -446,7 +454,7 @@
         yes.addEventListener('click', () => decide(true));
         const label = el('label', { textContent: 'Note to the resident. Needed if you decline.' });
         label.htmlFor = note.id;
-        item.append(el('div', { className: 'form' },
+        item.append(el('div', { className: 'form edit' },
           m.relation === 'tenant' && m.status === 'waiting' ? el('label', { className: 'tick' }, agreed, ' The owner has agreed to this move') : null,
           label, note, el('div', { className: 'buttons' }, m.status === 'waiting' ? yes : null, no), message));
       }
@@ -471,7 +479,7 @@
           facts([['When', moveDay(m)], ['Resident', m.name], ['Phone', m.phone], ['Vehicle', m.vehicle || '______________________'], ['Security', 'Name and signature ______________________  Time ________']]))));
       print();
     });
-    load().catch(adminOnly);
+    staff.then(() => load()).catch(adminOnly);
   }
 
   // ---------- admin: read a meter with a photo ----------
@@ -528,7 +536,7 @@
         if (turn !== asked) return; // a newer number was typed meanwhile
         unit = found;
         $('s-new').checked = false;
-        $('s-who').textContent = found.people.length ? `Unit ${found.unit}: ${found.people.map((p) => `${p.name}, ${p.relation}`).join('; ')}` : `Nobody is registered for unit ${found.unit}. Check the number.`;
+        $('s-who').textContent = found.people.length ? `Unit ${found.unit}: ${found.people.map((p) => `${p.name}, ${p.relation}`).join('; ')}` : found.known ? `Unit ${found.unit} is on the system.` : `Nobody is registered for unit ${found.unit}. Check the number.`;
       } catch (err) {
         if (turn === asked) $('s-who').textContent = err.message;
         if (err.status === 401) return toSignIn();
@@ -587,5 +595,87 @@
       scrollTo(0, 0);
     });
     api('admin/meters').then(() => { $('loading').hidden = true; $('page').hidden = false; }).catch(adminOnly);
+  }
+
+  // ---------- overview, portfolios and the meter report ----------
+  const nameList = (people) => people.map((p) => p.name).join(', ') || 'Nobody on the system';
+  /** A table that turns into labelled lines on a phone. */
+  const table = (heads, rows) => el('table', {}, el('thead', {}, el('tr', {}, ...heads.map((h) => el('th', { textContent: h })))),
+    el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((c, i) => { const td = el('td', {}, el('span', {}, c ?? '')); td.dataset.l = heads[i]; return td; })))));
+
+  if ($('admin-overview')) {
+    let units = [];
+    const list = () => {
+      const find = $('find').value.trim().toLowerCase();
+      const shown = units.filter((u) => (!$('owing').checked || u.unpaid) && (!find || u.unit.toLowerCase() === find || u.people.some((p) => p.name.toLowerCase().includes(find))));
+      $('unit-list').replaceChildren(...shown.map((u) => el('li', {},
+        el('div', {}, el('h3', {}, el('a', { href: `admin-unit.html?unit=${encodeURIComponent(u.unit)}`, textContent: `Unit ${u.unit}` })), el('p', { className: 'muted', textContent: nameList(u.people) })),
+        el('div', { className: 'amount' }, el('p', { textContent: u.unpaid ? rand(u.unpaid) : 'Nothing owed' }), u.overdue ? el('p', { className: 'muted', textContent: `${rand(u.overdue)} overdue` }) : null))));
+      if (!shown.length) $('unit-list').append(el('li', { textContent: units.length ? 'No unit matches.' : 'Add residents to see their portfolios here.' }));
+    };
+    const load = async () => {
+      const data = await api('admin/overview');
+      ({ units } = data);
+      $('loading').hidden = true;
+      $('page').hidden = false;
+      $('figures').replaceChildren(...[['Unpaid', rand(data.unpaid)], ['Overdue', rand(data.overdue)], ['Units on the system', `${data.with_people} of ${data.units_total}`]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+      $('months').replaceChildren(data.months.length ? table(['Month', 'Billed', 'Paid', 'Unpaid'], data.months.map((m) => [monthName(m.period), rand(m.billed), rand(m.paid), rand(m.billed - m.paid)])) : el('p', { textContent: 'No bills have been sent yet.' }));
+      list();
+    };
+    $('find').addEventListener('input', list);
+    $('owing').addEventListener('change', list);
+    staff.then(() => load()).catch(adminOnly);
+  }
+
+  if ($('admin-unit')) {
+    const load = async () => {
+      const data = await api(`admin/portfolio?unit=${encodeURIComponent(new URLSearchParams(location.search).get('unit') || '')}`);
+      $('loading').hidden = true;
+      $('page').hidden = false;
+      document.querySelector('#page h1').textContent = `Unit ${data.unit}`;
+      const fill = (id, items, empty) => $(id).replaceChildren(...(items.length ? items : [el('li', { textContent: empty })]));
+      fill('unit-people', data.people.map((p) => el('li', {}, el('div', {}, el('h3', { textContent: p.name }), el('p', { className: 'muted', textContent: p.relation })), el('div', {}, el('p', { textContent: [p.phone, p.email].filter(Boolean).join(', ') })))), 'Nobody is on the system for this unit.');
+      const open = data.bills.filter((b) => !b.paid);
+      $('owed').className = 'price';
+      $('owed').textContent = `Unpaid: ${rand(open.reduce((sum, b) => sum + b.cents, 0))}`;
+      fill('unit-bills', data.bills.map((b) => el('li', {},
+        el('div', {}, el('h3', { textContent: `${b.title}, ${monthName(b.period)}` }), el('p', { className: 'muted', textContent: b.name })),
+        el('div', {}, el('p', { textContent: rand(b.cents) }), el('p', { className: 'muted', textContent: billState(b) })),
+        el('div', { className: 'row-actions' }, b.has_file ? el('a', { href: `api/bills/${b.id}/file`, textContent: 'PDF' }) : null))), 'No bills yet.');
+      showMeters(data);
+      fill('unit-moves', data.moves.map((m) => el('li', {}, el('div', {}, el('h3', { textContent: kinds[m.kind] }), el('p', { className: 'muted', textContent: moveDay(m) })), el('div', {}, el('p', { textContent: states[m.status] })))), 'No moves yet.');
+    };
+    staff.then(() => load()).catch(adminOnly);
+  }
+
+  if ($('admin-report')) {
+    let rows = [];
+    const list = () => {
+      const shown = rows.filter((r) => !$('only-notes').checked || r.electricity.note || r.water.note);
+      const use = (x, unit) => (x.used === null ? 'Not read' : `${plain(x.used)} ${unit}, from ${plain(x.previous)} to ${plain(x.current)}`);
+      $('report').replaceChildren(shown.length ? table(['Unit', 'Electricity', 'Water', 'Check'], shown.map((r) => [
+        el('a', { href: `admin-unit.html?unit=${encodeURIComponent(r.unit)}`, textContent: r.unit }), use(r.electricity, 'kWh'), use(r.water, 'kl'),
+        [r.electricity.note && `Electricity: ${r.electricity.note}`, r.water.note && `Water: ${r.water.note}`].filter(Boolean).join('. ') || 'Fine',
+      ])) : el('p', { textContent: rows.length ? 'Nothing needs checking.' : 'Add residents and readings to see the report.' }));
+    };
+    const load = async (month = '') => {
+      const data = await api(`admin/report${month ? `?month=${month}` : ''}`);
+      ({ rows } = data);
+      if (!$('month').options.length) {
+        const [y, m] = data.month.split('-').map(Number);
+        for (let i = 0; i < 12; i++) { const v = new Date(Date.UTC(y, m - 1 - i, 15)).toISOString().slice(0, 7); $('month').append(el('option', { value: v, textContent: monthName(v) })); }
+      }
+      $('month').value = data.month;
+      $('download').href = `api/admin/report/csv?month=${data.month}`;
+      const read = (kind) => rows.filter((r) => r[kind].used !== null).length;
+      const total = (kind) => plain(rows.reduce((t, r) => t + Number(r[kind].used || 0), 0).toFixed(2));
+      $('report-sum').textContent = `${monthName(data.month)}: ${read('electricity')} of ${data.units_total} electricity meters read, ${total('electricity')} kWh used. ${read('water')} of ${data.units_total} water meters read, ${total('water')} kl used.`;
+      $('loading').hidden = true;
+      $('page').hidden = false;
+      list();
+    };
+    $('month').addEventListener('change', () => load($('month').value).catch(adminOnly));
+    $('only-notes').addEventListener('change', list);
+    staff.then(() => load()).catch(adminOnly);
   }
 }

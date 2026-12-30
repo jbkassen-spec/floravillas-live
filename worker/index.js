@@ -67,7 +67,7 @@ const emailOf = (input) => {
   return email;
 };
 const person = (input) => {
-  const role = choice(input, 'role', 'Access', ['resident', 'shareholder', 'admin'], 'resident');
+  const role = choice(input, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader'], 'resident');
   const given = text(input, 'unit', 'Unit number', 5, role === 'resident');
   const unit = given === null ? null : unitNumber(given);
   const email = emailOf(input);
@@ -138,6 +138,12 @@ class Api {
   async admin() {
     const u = await this.user();
     if (u.role !== 'admin') throw new Fail(403, 'Only an admin can do this.');
+    return u;
+  }
+  /** Lets in only these kinds of login. */
+  async only(...roles) {
+    const u = await this.user();
+    if (!roles.includes(u.role)) throw new Fail(403, 'Your login cannot open this.');
     return u;
   }
   /** Counts this try before checking it, so that parallel guesses are counted too. */
@@ -255,11 +261,12 @@ class Api {
   }
   peopleOf(unit) { return this.all("SELECT id, first_name, last_name, relation FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", unit); }
   async progress() {
-    const month = localDay().slice(0, 7);
+    const month = currentRound();
+    const [from, to] = roundOf(month);
     const units = (await this.all('SELECT DISTINCT unit FROM users WHERE unit IS NOT NULL AND active = 1 ORDER BY CAST(unit AS INTEGER), unit')).map((r) => r.unit);
     const out = { month, units: units.length };
     for (const kind of ['electricity', 'water']) {
-      const read = new Set((await this.all('SELECT DISTINCT m.unit FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.kind = ? AND substr(r.read_on, 1, 7) = ?', kind, month)).map((r) => r.unit));
+      const read = new Set((await this.all('SELECT DISTINCT m.unit FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.kind = ? AND r.read_on >= ? AND r.read_on < ?', kind, from, to)).map((r) => r.unit));
       out[kind] = units.filter((u) => !read.has(u));
     }
     return out;
@@ -281,7 +288,7 @@ class Api {
       if (this.request.headers.get('X-FloraVillas') !== '1') throw new Fail(403, 'This request is not allowed.');
       const upload = route === 'POST admin/bills/#/file';
       const photo = route === 'POST admin/meter-photo';
-      if (upload || photo) await this.admin(); // before reading a large file
+      if (upload || photo) await this.only('admin', ...(photo ? ['reader'] : [])); // before reading a large file
       raw = new Uint8Array(await this.request.arrayBuffer());
       // One D1 row holds at most 2 MB, so files are smaller here than on the live site.
       if (upload && raw.length > 1900000) throw new Fail(413, raw.length > 5 * 1024 * 1024 ? 'The PDF is larger than 5 MB.' : 'The test site takes PDFs of up to 1.9 MB.');
@@ -297,6 +304,71 @@ class Api {
     return result instanceof Response ? result : json(200, result);
   }
 }
+
+/** Shareholders see portfolios and finances, but not phone numbers, emails or login names. */
+const hideContacts = (row, viewer) => {
+  if (viewer.role === 'admin') return row;
+  const { phone, email, login, owner_phone, agent_phone, ...rest } = row;
+  return rest;
+};
+
+// ---------- overview and the monthly meter report ----------
+const UNITS_IN_COMPLEX = 132;
+// Meters are read around the 22nd. A round runs from the 15th to the 14th of the next month,
+// so that a few early or late readings still count for the right month.
+const roundOf = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return [`${month}-15`, new Date(Date.UTC(y, m, 15)).toISOString().slice(0, 10)];
+};
+const currentRound = () => localDay(now() - 14 * DAY).slice(0, 7);
+const wantedMonth = (a) => { const m = a.url.searchParams.get('month') || ''; return /^20\d\d-(0[1-9]|1[0-2])$/.test(m) ? m : currentRound(); };
+const byUnit = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+
+const unitsWithPeople = async (a) => {
+  const units = new Map((await a.all('SELECT DISTINCT unit FROM meters')).map((m) => [m.unit, []]));
+  for (const u of await a.all("SELECT unit, first_name, last_name, relation FROM users WHERE unit IS NOT NULL AND active = 1 ORDER BY relation = 'owner' DESC, id")) {
+    if (!units.has(u.unit)) units.set(u.unit, []);
+    units.get(u.unit).push({ name: `${u.first_name} ${u.last_name}`, relation: u.relation });
+  }
+  return units;
+};
+
+/** What each unit used in one round, with a note wherever a person should look twice. */
+const report = async (a, month) => {
+  const [from, to] = roundOf(month);
+  const meters = await a.all('SELECT * FROM meters ORDER BY id');
+  const readings = await a.all('SELECT * FROM readings WHERE read_on < ? ORDER BY read_on', to);
+  const two = (v) => (v / 100).toFixed(2);
+  const units = await unitsWithPeople(a);
+  return [...units.keys()].sort(byUnit).map((unit) => {
+    const row = { unit, people: units.get(unit).map((p) => p.name) };
+    for (const kind of ['electricity', 'water']) {
+      const mine = meters.filter((m) => m.unit === unit && m.kind === kind);
+      let previous = null, current = null, on = null, used = 0, before = 0;
+      const notes = [];
+      for (const m of mine) {
+        const all = readings.filter((r) => r.meter_id === m.id);
+        const recent = all.filter((r) => r.read_on >= from);
+        if (!recent.length) continue;
+        const old = all.filter((r) => r.read_on < from);
+        const last = recent.at(-1);
+        const start = old.at(-1) ?? recent[0];
+        if (!old.length) notes.push('New meter or first reading');
+        if (old.length > 1) before += old.at(-1).value - old.at(-2).value;
+        used += last.value - start.value;
+        if (m.active || current === null) [previous, current, on] = [two(start.value), two(last.value), last.read_on];
+      }
+      if (!mine.length) notes.push('No meter on the system');
+      else if (current === null) notes.push('Not read');
+      else if (!notes.length && used === 0) notes.push('No use');
+      else if (before > 0 && used > 2 * before) notes.push('More than double the last round');
+      row[kind] = { previous, current, read_on: on, used: current === null ? null : two(used), note: [...new Set(notes)].join('. ') };
+    }
+    return row;
+  });
+};
+/** Keeps a spreadsheet from running a name or note as a formula. */
+const cell = (v) => { const s = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replaceAll('"', '""')}"`; };
 
 const noBill = 'That bill was not found.';
 const routes = {
@@ -359,11 +431,11 @@ const routes = {
 
   // ---------- admin: people ----------
   async 'GET admin/people'(a) {
-    await a.admin();
+    const viewer = await a.only('admin', 'shareholder');
     const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
     return {
-      people: people.map((p) => ({ ...p, last_login_at: stamp(p.last_login_at), details_confirmed_at: stamp(p.details_confirmed_at) })),
-      corrections: (await a.all('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')).map((c) => ({ ...c, created_at: stamp(c.created_at) })),
+      people: people.map((p) => hideContacts({ ...p, last_login_at: stamp(p.last_login_at), details_confirmed_at: stamp(p.details_confirmed_at) }, viewer)),
+      corrections: viewer.role !== 'admin' ? [] : (await a.all('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')).map((c) => ({ ...c, created_at: stamp(c.created_at) })),
     };
   },
   async 'POST admin/people'(a, input) {
@@ -436,17 +508,17 @@ const routes = {
   async 'GET bills/#/file'(a, input, id) {
     const u = await a.user();
     const b = await a.one('SELECT * FROM bills WHERE id = ?', id);
-    if (!b?.file || (b.user_id !== u.id && u.role !== 'admin')) throw new Fail(404, noBill);
+    if (!b?.file || (b.user_id !== u.id && !['admin', 'shareholder'].includes(u.role))) throw new Fail(404, noBill);
     const { data } = await a.one('SELECT data FROM files WHERE name = ?', b.file);
     return file(data, 'application/pdf', { 'Content-Disposition': `attachment; filename="${`Flora-Villas-${b.title}-${b.period}`.replace(/[^A-Za-z0-9-]+/g, '-')}.pdf"` });
   },
   async 'GET admin/bills'(a) {
-    await a.admin();
+    const viewer = await a.only('admin', 'shareholder');
     const months = (await a.all('SELECT DISTINCT period FROM bills ORDER BY period DESC')).map((r) => r.period);
     const wanted = a.url.searchParams.get('period');
     const month = months.includes(wanted) ? wanted : months[0] ?? null;
     const rows = await a.all('SELECT b.*, u.first_name, u.last_name, u.login FROM bills b JOIN users u ON u.id = b.user_id WHERE b.period = ? ORDER BY CAST(b.unit AS INTEGER), b.unit, b.id', month);
-    return { months, month, bills: rows.map((b) => ({ ...billRow(b), name: `${b.first_name} ${b.last_name}`, login: b.login })) };
+    return { months, month, bills: rows.map((b) => hideContacts({ ...billRow(b), name: `${b.first_name} ${b.last_name}`, login: b.login }, viewer)) };
   },
   async 'POST admin/bills'(a, input) {
     const admin = await a.admin();
@@ -500,8 +572,10 @@ const routes = {
     return { meters: u.unit ? await a.metersOf(u.unit, u.unit_since ?? u.created_at) : [] };
   },
   async 'GET admin/meters'(a) {
-    await a.admin();
-    return { meters: (await a.metersOf(null, null)).map((m) => ({ ...m, readings: m.readings.slice(0, 2) })), progress: await a.progress() };
+    const viewer = await a.only('admin', 'shareholder', 'reader');
+    // The meter reader needs the numbers, not who lives there.
+    const seen = ({ owner, ...rest }) => (viewer.role === 'reader' ? rest : { owner, ...rest });
+    return { meters: (await a.metersOf(null, null)).map((m) => ({ ...m, readings: m.readings.slice(0, 2).map(seen) })), progress: await a.progress() };
   },
   async 'POST admin/readings'(a, input) {
     const admin = await a.admin();
@@ -521,15 +595,16 @@ const routes = {
     return { ok: true };
   },
   async 'GET admin/unit'(a) {
-    await a.admin();
+    const viewer = await a.only('admin', 'reader');
     const unit = unitNumber(a.url.searchParams.get('unit'));
+    const found = await a.peopleOf(unit);
     return {
-      unit, people: (await a.peopleOf(unit)).map((p) => ({ name: `${p.first_name} ${p.last_name}`, relation: p.relation })),
+      unit, known: found.length > 0, people: (viewer.role === 'reader' ? [] : found).map((p) => ({ name: `${p.first_name} ${p.last_name}`, relation: p.relation })),
       meters: (await a.metersOf(unit, null)).filter((m) => m.active).map((m) => ({ kind: m.kind, number: m.number, last: m.readings[0] ?? null })),
     };
   },
   async 'POST admin/meter-photo'(a, input) {
-    const admin = await a.admin();
+    const admin = await a.only('admin', 'reader');
     const unit = unitNumber(input.unit);
     const kind = choice(input, 'kind', 'Kind of meter', ['electricity', 'water'], '');
     const taken = Number.isInteger(input.taken_at) ? input.taken_at : 0;
@@ -555,11 +630,53 @@ const routes = {
   async 'GET photos/#'(a, input, id) {
     const u = await a.user();
     const p = await a.one('SELECT * FROM reading_photos WHERE reading_id = ?', id);
-    let allowed = p && u.role === 'admin';
+    let allowed = p && ['admin', 'shareholder', 'reader'].includes(u.role);
     // Residents may open only the photos of readings they can see.
     if (p && !allowed && u.unit === p.unit) allowed = (await a.metersOf(u.unit, u.unit_since ?? u.created_at)).some((m) => m.readings.some((r) => r.id === id));
     if (!allowed) throw new Fail(404, 'That photo was not found.');
     return file((await a.one('SELECT data FROM files WHERE name = ?', p.file)).data, 'image/jpeg', { 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  },
+
+  // ---------- overview and report ----------
+  async 'GET admin/overview'(a) {
+    await a.only('admin', 'shareholder');
+    const owed = await a.all('SELECT unit, SUM(amount_cents) AS unpaid, SUM(CASE WHEN due_on < ? THEN amount_cents ELSE 0 END) AS overdue FROM bills WHERE paid_at IS NULL GROUP BY unit', localDay());
+    const units = await unitsWithPeople(a);
+    const with_people = [...units.values()].filter((p) => p.length).length;
+    for (const o of owed) if (o.unit && !units.has(o.unit)) units.set(o.unit, []); // someone who moved away and still owes
+    const sum = (key) => owed.reduce((t, o) => t + o[key], 0);
+    return {
+      units_total: UNITS_IN_COMPLEX, with_people, unpaid: sum('unpaid'), overdue: sum('overdue'),
+      months: await a.all('SELECT period, SUM(amount_cents) AS billed, SUM(CASE WHEN paid_at IS NULL THEN 0 ELSE amount_cents END) AS paid FROM bills GROUP BY period ORDER BY period DESC LIMIT 12'),
+      units: [...units.keys()].sort(byUnit).map((unit) => { const o = owed.find((x) => x.unit === unit); return { unit, people: units.get(unit), unpaid: o?.unpaid ?? 0, overdue: o?.overdue ?? 0 }; }),
+    };
+  },
+  async 'GET admin/portfolio'(a) {
+    const viewer = await a.only('admin', 'shareholder');
+    const unit = unitNumber(a.url.searchParams.get('unit'));
+    return {
+      unit,
+      people: (await a.all("SELECT first_name || ' ' || last_name AS name, relation, phone, email, login FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", unit)).map((p) => hideContacts(p, viewer)),
+      bills: (await a.all('SELECT b.*, u.first_name, u.last_name FROM bills b JOIN users u ON u.id = b.user_id WHERE b.unit = ? ORDER BY b.period DESC, b.id DESC LIMIT 100', unit)).map((b) => ({ ...billRow(b), name: `${b.first_name} ${b.last_name}` })),
+      meters: await a.metersOf(unit, null),
+      moves: await a.all('SELECT kind, move_on, start_at, status FROM moves WHERE unit = ? ORDER BY move_on DESC LIMIT 20', unit),
+    };
+  },
+  async 'GET admin/report'(a) {
+    await a.only('admin', 'shareholder');
+    const month = wantedMonth(a);
+    const [from, to] = roundOf(month);
+    return { month, from, to, units_total: UNITS_IN_COMPLEX, rows: await report(a, month) };
+  },
+  async 'GET admin/report/csv'(a) {
+    const u = await a.admin();
+    const month = wantedMonth(a);
+    const lines = [['Unit', 'Owner or tenant', 'Electricity previous (kWh)', 'Electricity current (kWh)', 'Electricity used (kWh)', 'Electricity read on', 'Water previous (kl)', 'Water current (kl)', 'Water used (kl)', 'Water read on', 'Notes']];
+    for (const { unit, people, electricity: e, water: w } of await report(a, month)) {
+      lines.push([unit, people.join(', '), e.previous, e.current, e.used, e.read_on, w.previous, w.current, w.used, w.read_on, [e.note && `Electricity: ${e.note}`, w.note && `Water: ${w.note}`].filter(Boolean).join('; ')]);
+    }
+    await a.audit(u.id, 'report_downloaded', null, month).run();
+    return file(new TextEncoder().encode(`\ufeff${lines.map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`), 'text/csv; charset=utf-8', { 'Content-Disposition': `attachment; filename="Flora-Villas-meters-${month}.csv"` });
   },
 
   // ---------- moves ----------
@@ -605,8 +722,8 @@ const routes = {
     return { ok: true };
   },
   async 'GET admin/moves'(a) {
-    await a.admin();
-    return { moves: (await a.all('SELECT m.*, u.first_name, u.last_name FROM moves m JOIN users u ON u.id = m.user_id ORDER BY m.move_on DESC, m.start_at DESC LIMIT 300')).map((m) => ({ ...moveRow(m), name: `${m.first_name} ${m.last_name}` })) };
+    const viewer = await a.only('admin', 'shareholder');
+    return { moves: (await a.all('SELECT m.*, u.first_name, u.last_name FROM moves m JOIN users u ON u.id = m.user_id ORDER BY m.move_on DESC, m.start_at DESC LIMIT 300')).map((m) => hideContacts({ ...moveRow(m), name: `${m.first_name} ${m.last_name}` }, viewer)) };
   },
   async 'POST admin/moves/#/decide'(a, input, id) {
     const admin = await a.admin();

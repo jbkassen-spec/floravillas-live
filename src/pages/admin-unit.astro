@@ -1,0 +1,17 @@
+---
+import Page from '../layouts/Page.astro';
+import AdminHead from '../components/AdminHead.astro';
+---
+<Page title="Unit portfolio, Flora Villas admin" description="Portfolio of one unit at Flora Villas." noindex>
+  <section class="wrap block first account" id="admin-unit">
+    <p class="muted" id="loading">Loading the unit.</p>
+    <div id="page" hidden>
+      <AdminHead here="" title="Unit" />
+      <section class="part"><h2>People</h2><ul id="unit-people" class="people"></ul></section>
+      <section class="part"><h2>Bills</h2><p id="owed"></p><ul id="unit-bills" class="people"></ul></section>
+      <section class="part"><h2>Meters</h2><div id="meters"></div></section>
+      <section class="part"><h2>Moves</h2><ul id="unit-moves" class="people"></ul></section>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

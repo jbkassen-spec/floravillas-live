@@ -12,6 +12,7 @@ header('X-Content-Type-Options: nosniff');
 require __DIR__ . '/money.php';
 require __DIR__ . '/moves.php';
 require __DIR__ . '/photos.php';
+require __DIR__ . '/overview.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -156,7 +157,7 @@ function choice(array $in, string $key, string $label, array $allowed, string $d
 /** The details an admin enters for one person. */
 function person(array $in): array
 {
-    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin'], 'resident');
+    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader'], 'resident');
     $unit = text($in, 'unit', 'Unit number', 5, $role === 'resident');
     if ($unit !== null && !preg_match('/^[1-9][0-9]{0,3}[A-Za-z]?$/', $unit)) {
         throw new Fail(422, 'Unit number must be a number, such as 130.');
@@ -359,7 +360,7 @@ if ($method === 'POST') {
     $upload = $route === 'POST admin/bills/#/file';
     $photo = $route === 'POST admin/meter-photo';
     if ($upload || $photo) {
-        requireAdmin(); // before reading a large file
+        requireRole('admin', ...($photo ? ['reader'] : [])); // before reading a large file
     }
     $limit = $upload ? MAX_FILE : ($photo ? (int) (MAX_PHOTO * 1.4) : 300000);
     $raw = (string) file_get_contents('php://input', false, null, 0, $limit + 1);
@@ -377,6 +378,7 @@ if ($method === 'POST') {
 moneyRoutes($route, $id, $in, $raw);
 moveRoutes($route, $id, $in);
 photoRoutes($route, $id, $in);
+overviewRoutes($route);
 
 switch ($route) {
     case 'POST setup':
@@ -462,10 +464,10 @@ switch ($route) {
         send(200, ['ok' => true]);
 
     case 'GET admin/people':
-        requireAdmin();
+        $viewer = requireRole('admin', 'shareholder');
         send(200, [
-            'people' => q('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS UNSIGNED), unit, first_name')->fetchAll(),
-            'corrections' => q('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')->fetchAll(),
+            'people' => array_map(fn ($p) => hideContacts($p, $viewer), q('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS UNSIGNED), unit, first_name')->fetchAll()),
+            'corrections' => $viewer['role'] !== 'admin' ? [] : q('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')->fetchAll(),
         ]);
 
     case 'POST admin/people':
