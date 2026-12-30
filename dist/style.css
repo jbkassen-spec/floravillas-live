@@ -236,7 +236,7 @@ dt { font-weight: 500; }
 .narrow { max-width: 32rem; }
 .account { min-height: 70vh; }
 .account .head { align-items: center; margin-block-end: var(--s3); }
-.subnav { display: flex; flex-wrap: wrap; gap: 0 var(--s3); border-block-end: 1px solid var(--line); }
+.subnav { margin-block-end: var(--s3); display: flex; flex-wrap: wrap; gap: 0 var(--s3); border-block-end: 1px solid var(--line); }
 .subnav a { padding-block: 0.625rem; text-decoration-color: transparent; }
 .subnav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--blue); }
 #totals { margin-block: var(--s2); }
@@ -245,10 +245,34 @@ dt { font-weight: 500; }
 .part .price { margin-block-end: var(--s2); }
 .meter + .meter { margin-block-start: var(--s4); }
 .meter table { margin-block-start: var(--s1); max-width: 46rem; }
-.form .tick { display: flex; align-items: center; gap: var(--s1); margin-block-end: var(--s3); font-weight: 400; }
-.form .tick input { width: 1.25rem; min-height: 0; height: 1.25rem; margin: 0; }
+.form .tick { display: flex; align-items: flex-start; gap: var(--s2); margin-block-end: var(--s3); font-weight: 400; }
+.form .tick input { flex: none; width: 1.25rem; min-height: 0; height: 1.25rem; margin: 0.1875rem 0 0; }
 .panel > p:not(.message) { margin-block-end: var(--s1); }
 .tools select { min-height: 3rem; padding: 0.625rem 0.875rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; }
+.moves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--s4) clamp(2rem, 5vw, 4rem); margin-block-start: var(--s2); }
+.moves h3 { margin-block-end: var(--s1); }
+.moves dl > div { padding-block: 0.375rem; grid-template-columns: 8.5rem 1fr; }
+.moves dd { overflow-wrap: anywhere; }
+.moves .form { margin-block-start: var(--s3); }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.more { margin-block-end: var(--s3); }
+.gate { display: none; }
+#moving h1 { margin-block-start: var(--s2); }
+#my-moves, #moving .lead { margin-block: var(--s2) var(--s4); }
+.scan { max-width: 32rem; }
+.scan h1 { margin-block: var(--s2) var(--s3); }
+.scan .form > .button { justify-self: stretch; text-align: center; }
+.scan img { margin-block-end: var(--s2); border-radius: 4px; max-height: 60vh; object-fit: contain; }
+.scan .shutter { padding-block: 1.125rem; margin-block-end: var(--s2); cursor: pointer; }
+.unseen:focus-visible ~ img, .shutter:has(+ .unseen:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px; }
+.form .unseen { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.form .reading { font-size: var(--t-title); font-weight: 500; }
+.form .who { margin-block: calc(-1 * var(--s2)) var(--s3); }
+.form .who:empty, #s-status:empty { display: none; }
+#progress { margin-block-end: var(--s3); }
+#progress h2 { font-size: var(--t-lead); }
+#progress p { margin-block-end: 0; }
+.people .proof { flex: 1 0 100%; font-size: var(--t-small); }
 .notice { padding: var(--s3); background: var(--tint); border-radius: 4px; }
 .notice p { margin-block-end: var(--s2); }
 .password-box { margin-block-start: var(--s4); }
@@ -280,6 +304,11 @@ dt { font-weight: 500; }
 .slip p { font-size: var(--t-small); }
 @media print {
   .top, footer, .cookies, .slips-head, #admin-home > :not(.slips) { display: none !important; }
+  #admin-moves #page > :not(.gate) { display: none !important; }
+  .gate { display: block; color: #000; }
+  .gate h1 { font-size: 1.5rem; }
+  .gate h2 { font-size: 1.125rem; }
+  .gate article { break-inside: avoid; margin-block-start: 1.5rem; }
   .slips { border: 0; padding: 0; }
   .slip { border: 1px solid #000; background: none; color: #000; }
 }

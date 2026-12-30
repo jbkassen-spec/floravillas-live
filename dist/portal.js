@@ -126,7 +126,7 @@
       el('p', { className: 'muted', textContent: `Meter ${m.number}` }),
       el('table', {},
         el('thead', {}, el('tr', {}, ...['Date', 'Reading', 'Used'].map((t) => el('th', { textContent: t })))),
-        el('tbody', {}, ...m.readings.map((r) => el('tr', {}, ...[['Date', longDate(r.read_on)], ['Reading', `${plain(r.value)} ${units[m.kind]}`], ['Used', r.used === null ? 'Not known yet' : `${plain(r.used)} ${units[m.kind]}`]].map(([l, t]) => { const td = el('td', { textContent: t }); td.dataset.l = l; return td; })))))))
+        el('tbody', {}, ...m.readings.map((r) => el('tr', {}, ...[['Date', longDate(r.read_on)], ['Reading', `${plain(r.value)} ${units[m.kind]}`], ['Used', r.used === null ? 'Not known yet' : `${plain(r.used)} ${units[m.kind]}`]].map(([l, t]) => { const td = el('td', {}, el('span', { textContent: t })); if (l === 'Reading' && r.photo) td.firstChild.append(' ', el('a', { href: `api/photos/${r.id}`, target: '_blank', textContent: 'Photo' })); td.dataset.l = l; return td; })))))))
       : [el('p', { textContent: 'There are no readings for your unit yet.' })]));
   };
   if ($('account')) {
@@ -345,12 +345,21 @@
         return el('li', {},
           el('div', {}, el('h3', { textContent: `Unit ${m.unit}` }), el('p', { className: 'muted', textContent: `${m.kind === 'water' ? 'Water' : 'Electricity'}, meter ${m.number}${m.active ? '' : ', replaced'}` })),
           el('div', {}, el('p', { textContent: last ? `${plain(last.value)} ${units[m.kind]}` : 'No readings' }), last ? el('p', { className: 'muted', textContent: `${longDate(last.read_on)}${last.used === null ? '' : `, used ${plain(last.used)} ${units[m.kind]}`}` }) : null),
-          el('div', { className: 'row-actions' }, last ? remove : null));
+          el('div', { className: 'row-actions' }, last?.photo ? el('a', { href: `api/photos/${last.id}`, target: '_blank', textContent: 'See photo' }) : null, last ? remove : null),
+          last?.photo ? el('p', { className: 'muted proof', textContent: [`Photo taken ${new Date(`${last.taken_at.replace(' ', 'T')}Z`).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Johannesburg' })}`, last.owner && `owner ${last.owner}`, last.suggested && Number(last.suggested) !== Number(last.value) && `the phone read ${last.suggested}`].filter(Boolean).join(', ') }) : null);
       }));
       if (!shown.length) $('meter-list').append(el('li', { textContent: find ? 'No meter for that unit.' : 'Add the first readings to get started.' }));
     };
     const load = async () => {
-      ({ meters } = await api('admin/meters'));
+      const data = await api('admin/meters');
+      ({ meters } = data);
+      const { progress } = data;
+      $('progress').hidden = !progress.units;
+      $('progress').replaceChildren(el('h2', { textContent: monthName(progress.month) }), ...['electricity', 'water'].map((kind) => {
+        const left = progress[kind];
+        const name = kind === 'water' ? 'Water' : 'Electricity';
+        return el('p', { textContent: `${name}: ${progress.units - left.length} of ${progress.units} units read.${left.length && left.length < progress.units ? ` Still to read: ${left.slice(0, 40).join(', ')}${left.length > 40 ? ` and ${left.length - 40} more` : ''}.` : ''}` });
+      }));
       $('loading').hidden = true;
       $('page').hidden = false;
       list();
@@ -366,5 +375,217 @@
       await load();
     });
     load().catch(adminOnly);
+  }
+
+  // ---------- moving ----------
+  const kinds = { in: 'Moving in', out: 'Moving out', furniture: 'Moving furniture' };
+  const states = { waiting: 'Waiting for the office', approved: 'Approved', declined: 'Declined', cancelled: 'Cancelled' };
+  const moveDay = (m) => `${longDate(m.move_on)} from ${m.start_at}`;
+  const facts = (rows) => el('dl', {}, ...rows.filter(([, v]) => v).map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+
+  if ($('moving')) {
+    const told = $('page-message');
+    const load = async () => {
+      const { moves } = await api('moves');
+      $('my-moves').hidden = !moves.length;
+      $('my-moves').querySelector('ul').replaceChildren(...moves.map((m) => {
+        const cancel = el('button', { type: 'button', textContent: 'Cancel this move' });
+        sure(cancel, 'Tap again to cancel it', () => api(`moves/${m.id}/cancel`, {}).then(load).catch((err) => { told.textContent = err.message; }));
+        const open = ['waiting', 'approved'].includes(m.status) && m.move_on >= today();
+        return el('li', {},
+          el('div', {}, el('h3', { textContent: kinds[m.kind] }), el('p', { className: 'muted', textContent: moveDay(m) })),
+          el('div', {}, el('p', { textContent: states[m.status] }), m.office_note ? el('p', { className: 'muted', textContent: m.office_note }) : null),
+          el('div', { className: 'row-actions' }, open ? cancel : null));
+      }));
+    };
+    Promise.all([api('me'), load()]).then(([{ user }]) => {
+      if (user.must_change) return location.replace('account.html');
+      $('loading').hidden = true;
+      $('page').hidden = false;
+      $('v-on').min = new Date(Date.now() + 50 * 3600e3).toISOString().slice(0, 10);
+      $('v-phone').value ||= user.phone || '';
+      $('v-email').value ||= user.email || '';
+      if (user.relation === 'owner') {
+        $('v-owner').value ||= `${user.first_name} ${user.last_name}`;
+        $('v-owner-phone').value ||= user.phone || '';
+      }
+    }).catch((err) => (err.status === 401 ? toSignIn() : err.status === 403 ? location.replace('account.html') : ($('loading').textContent = err.message)));
+    onSubmit($('move'), async (f, message) => {
+      await api('moves', { ...f, vehicle_ok: $('v-vehicle-ok').checked, rules_ok: $('v-rules-ok').checked });
+      message.textContent = '';
+      for (const field of ['v-on', 'v-sign', 'v-keys', 'v-vehicle']) $(field).value = '';
+      $('v-vehicle-ok').checked = $('v-rules-ok').checked = false;
+      await load();
+      told.textContent = 'Sent. The office will answer here. Do not let the truck come before it is approved.';
+      $('my-moves').scrollIntoView();
+    });
+  }
+
+  // ---------- admin: moves ----------
+  if ($('admin-moves')) {
+    let coming = [];
+    const say = (text) => { $('page-message').textContent = text; };
+    const details = (m) => facts([
+      ['When', moveDay(m)], ['Resident', `${m.name}, ${m.relation}`], ['Phone', m.phone], ['Email', m.email], ['Vehicle', m.vehicle],
+      ['Owner', `${m.owner_name}, ${m.owner_phone}`], ['Agent', [m.agent_name, m.agency, m.agent_phone].filter(Boolean).join(', ')],
+      ['Remotes and keys', m.key_note], ['Comb intercom app', m.intercom ? 'Registered' : 'Not registered yet'], ['Signed by', m.signed_name], ['Office note', m.office_note],
+    ]);
+    const card = (m) => {
+      const item = el('li', {}, el('h3', { textContent: `Unit ${m.unit}, ${kinds[m.kind].toLowerCase()}` }), details(m));
+      if (!['waiting', 'approved'].includes(m.status)) item.append(el('p', { className: 'muted', textContent: states[m.status] }));
+      else if (m.move_on >= today()) {
+        const note = el('input', { type: 'text', maxLength: 500, id: `note-${m.id}`, value: m.office_note || '' });
+        const agreed = el('input', { type: 'checkbox', checked: m.owner_agreed });
+        const message = el('p', { className: 'message' });
+        message.setAttribute('role', 'status');
+        const decide = (approve) => api(`admin/moves/${m.id}/decide`, { approve, note: note.value, owner_agreed: agreed.checked })
+          .then(() => { say(`Unit ${m.unit}: ${approve ? 'approved' : 'declined'}.`); return load(); }).catch((err) => { message.textContent = err.message; });
+        const no = el('button', { type: 'button', className: 'button quiet', textContent: 'Decline' });
+        sure(no, 'Tap again to decline', () => decide(false));
+        const yes = el('button', { type: 'button', className: 'button', textContent: 'Approve' });
+        yes.addEventListener('click', () => decide(true));
+        const label = el('label', { textContent: 'Note to the resident. Needed if you decline.' });
+        label.htmlFor = note.id;
+        item.append(el('div', { className: 'form' },
+          m.relation === 'tenant' && m.status === 'waiting' ? el('label', { className: 'tick' }, agreed, ' The owner has agreed to this move') : null,
+          label, note, el('div', { className: 'buttons' }, m.status === 'waiting' ? yes : null, no), message));
+      }
+      return item;
+    };
+    const fill = (id, moves, empty) => $(id).replaceChildren(...(moves.length ? moves.map(card) : [el('li', { textContent: empty })]));
+    const load = async () => {
+      const { moves } = await api('admin/moves');
+      const soonest = [...moves].reverse();
+      const ahead = (status) => soonest.filter((m) => m.status === status && m.move_on >= today());
+      coming = ahead('approved');
+      $('loading').hidden = true;
+      $('page').hidden = false;
+      $('print-gate').hidden = !coming.length;
+      fill('waiting', ahead('waiting'), 'Nothing is waiting.');
+      fill('coming', coming, 'No approved moves are coming up.');
+      fill('past', moves.filter((m) => m.move_on < today() || ['declined', 'cancelled'].includes(m.status)), 'Nothing here yet.');
+    };
+    $('print-gate').addEventListener('click', () => {
+      $('gate').replaceChildren(el('h1', { textContent: 'Approved moves, Flora Villas' }), el('p', { textContent: `Printed on ${longDate(today())}. 8am to 6pm only. At most 4 tons and 3 metres high.` }),
+        ...coming.map((m) => el('article', {}, el('h2', { textContent: `Unit ${m.unit}, ${kinds[m.kind].toLowerCase()}` }),
+          facts([['When', moveDay(m)], ['Resident', m.name], ['Phone', m.phone], ['Vehicle', m.vehicle || '______________________'], ['Security', 'Name and signature ______________________  Time ________']]))));
+      print();
+    });
+    load().catch(adminOnly);
+  }
+
+  // ---------- admin: read a meter with a photo ----------
+  if ($('scan-page')) {
+    let photo = null; // { base64, takenAt }
+    let unit = null; // what the office knows about this unit
+    let suggested = '';
+    let texts = [];
+    let typed = false;
+    let asked = 0;
+
+    /** Shrinks the photo. Drawing it again also removes the place where it was taken. */
+    const shrink = async (file) => {
+      const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+      const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.82);
+    };
+
+    /** The Android app reads text on the phone itself. A browser cannot, so there the person types. */
+    const readText = (base64) => new Promise((resolve) => {
+      const app = window.FloraScan;
+      if (!app) return resolve(null);
+      const timer = setTimeout(() => resolve([]), 15000);
+      app.onmessage = (e) => { clearTimeout(timer); try { resolve(JSON.parse(e.data).lines || []); } catch { resolve([]); } };
+      app.postMessage(base64);
+    });
+
+    const meter = () => unit?.meters.find((m) => m.kind === $('s-kind').value) || null;
+    const update = () => {
+      const m = meter();
+      const last = m?.last;
+      if (texts.length && !typed) {
+        suggested = floraReading(texts, { number: m?.number, last: last?.value ?? null });
+        $('s-value').value = suggested;
+      }
+      const u = units[$('s-kind').value];
+      const value = Number($('s-value').value.replace(/\s/g, '').replace(',', '.'));
+      $('s-used').textContent = !last ? (unit ? 'This is the first reading here. Open "New or replaced meter" and tick the box.' : '')
+        : !$('s-value').value || Number.isNaN(value) ? `Last reading: ${plain(last.value)} ${u} on ${longDate(last.read_on)}.`
+          : value < Number(last.value) ? `This is lower than the last reading, ${plain(last.value)} ${u}. Check the photo.`
+            : `Used ${plain((value - Number(last.value)).toFixed(2))} ${u} since ${longDate(last.read_on)}.`;
+      if (unit && !m) { $('s-more').open = true; $('s-new').checked = true; }
+    };
+    const lookUp = async () => {
+      const value = $('s-unit').value.trim();
+      const turn = ++asked;
+      unit = null;
+      $('s-who').textContent = '';
+      if (!value) return update();
+      try {
+        const found = await api(`admin/unit?unit=${encodeURIComponent(value)}`);
+        if (turn !== asked) return; // a newer number was typed meanwhile
+        unit = found;
+        $('s-new').checked = false;
+        $('s-who').textContent = found.people.length ? `Unit ${found.unit}: ${found.people.map((p) => `${p.name}, ${p.relation}`).join('; ')}` : `Nobody is registered for unit ${found.unit}. Check the number.`;
+      } catch (err) {
+        if (turn === asked) $('s-who').textContent = err.message;
+        if (err.status === 401) return toSignIn();
+      }
+      update();
+    };
+
+    $('s-photo').addEventListener('change', async () => {
+      const [file] = $('s-photo').files;
+      $('s-photo').value = '';
+      if (!file) return;
+      photo = null;
+      texts = [];
+      suggested = '';
+      typed = false;
+      $('s-value').value = '';
+      $('page-message').textContent = '';
+      $('s-status').textContent = 'Reading the photo.';
+      try {
+        const url = await shrink(file);
+        $('s-preview').src = url;
+        $('s-preview').hidden = false;
+        $('shutter').textContent = 'Take it again';
+        photo = { base64: url.slice(url.indexOf(',') + 1), takenAt: Math.floor(Math.min(file.lastModified || Date.now(), Date.now()) / 1000) };
+        const found = await readText(photo.base64);
+        texts = found || [];
+        update();
+        $('s-status').textContent = suggested ? `The phone read ${suggested}. Check it against the photo.` : found ? 'The phone could not find a reading. Type it in.' : 'Type the reading you see in the photo.';
+      } catch {
+        $('s-status').textContent = 'That photo could not be opened. Take it again.';
+      }
+      if (!$('s-unit').value) $('s-unit').focus({ preventScroll: true });
+    });
+    let wait;
+    $('s-unit').addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(lookUp, 350); });
+    $('s-kind').addEventListener('change', update);
+    $('s-value').addEventListener('input', () => { typed = true; update(); });
+
+    onSubmit($('scan'), async (f, message) => {
+      if (!photo) throw new Error('Take a photo of the meter first.');
+      await api('admin/meter-photo', { unit: f.unit, kind: f.kind, value: f.value, number: f.number, new_meters: $('s-new').checked, taken_at: photo.takenAt, suggested, photo: photo.base64 });
+      const kind = f.kind;
+      $('scan').reset();
+      $('s-kind').value = kind; // usually the same kind for the whole round
+      photo = unit = null;
+      texts = [];
+      suggested = '';
+      typed = false;
+      asked++;
+      $('s-preview').hidden = true;
+      $('s-more').open = false;
+      $('shutter').textContent = 'Take a photo of the next meter';
+      for (const id of ['s-status', 's-who', 's-used']) $(id).textContent = '';
+      message.textContent = '';
+      $('page-message').textContent = `Unit ${f.unit.trim().toUpperCase()} saved.`;
+      scrollTo(0, 0);
+    });
+    api('admin/meters').then(() => { $('loading').hidden = true; $('page').hidden = false; }).catch(adminOnly);
   }
 }

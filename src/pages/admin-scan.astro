@@ -1,0 +1,36 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page title="Read a meter, Flora Villas admin" description="Admin page to read meters with a photo at Flora Villas." noindex>
+  <section class="wrap block first account" id="scan-page">
+    <p class="muted" id="loading">Loading.</p>
+    <div id="page" class="scan" hidden>
+      <p><a href="admin-meters.html">All meters</a></p>
+      <h1>Read a meter</h1>
+      <p class="message" id="page-message" role="status"></p>
+      <form id="scan" class="form" novalidate>
+        <label class="button shutter" for="s-photo" id="shutter">Take a photo of the meter</label>
+        <input id="s-photo" type="file" accept="image/*" capture="environment" class="unseen" />
+        <img id="s-preview" alt="Your photo of the meter" hidden />
+        <p id="s-status" role="status"></p>
+        <label for="s-unit">Unit number</label>
+        <input id="s-unit" name="unit" inputmode="numeric" maxlength="5" autocomplete="off" required />
+        <p id="s-who" class="who" role="status"></p>
+        <label for="s-kind">Meter</label>
+        <select id="s-kind" name="kind"><option value="electricity">Electricity (kWh)</option><option value="water">Water (kl)</option></select>
+        <label for="s-value">Reading</label>
+        <input id="s-value" name="value" class="reading" inputmode="decimal" autocomplete="off" required />
+        <p id="s-used" class="who" role="status"></p>
+        <details class="more" id="s-more"><summary><h3>New or replaced meter</h3></summary>
+          <label for="s-number">Meter number</label>
+          <input id="s-number" name="number" maxlength="30" autocomplete="off" autocapitalize="characters" />
+          <label class="tick"><input type="checkbox" id="s-new" /> This meter is new here</label>
+        </details>
+        <button class="button" type="submit">Save reading</button>
+        <p class="message" role="status"></p>
+      </form>
+    </div>
+  </section>
+  <script is:inline src="meter-read.js" defer></script>
+  <script is:inline src="portal.js" defer></script>
+</Page>

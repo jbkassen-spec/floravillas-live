@@ -8,6 +8,7 @@ npm run dev      # local preview
 npm run build    # writes dist/, which is committed and deployed
 npm test         # checks dist/, so build first
 npm run test:api # checks accounts, needs PHP and a test database
+npm run test:staging # the same tests on the Cloudflare version
 ```
 
 ## Change a unit or a price
@@ -21,3 +22,7 @@ All colours, sizes and spacing are tokens at the top of `public/style.css`. One 
 ## Branches and releases
 
 `main` is the live version, and cPanel deploys from it. Make each change on its own branch, run `npm run build`, commit the source and `dist/` together, and open a pull request. Delete the branch after merging. See `docs/afrihost.md` for the deploy steps.
+
+## Test site and app
+
+Creating a release puts it on the test site at `floravilla.otgr.co.za` and adds the Android test app to the release. See `docs/staging.md` and `docs/android.md`.

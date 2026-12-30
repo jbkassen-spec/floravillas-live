@@ -1,0 +1,13 @@
+{
+  // The test site. The live site is on Afrihost and does not use this file.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "floravillas-staging",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "floravilla.otgr.co.za", "custom_domain": true }],
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "404-page" },
+  "d1_databases": [{ "binding": "DB", "database_name": "floravillas-staging", "database_id": "1a289cca-d7ae-4485-9416-7869a59489ea" }],
+  "observability": { "enabled": true }
+}

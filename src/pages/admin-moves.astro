@@ -1,0 +1,21 @@
+---
+import Page from '../layouts/Page.astro';
+import AdminHead from '../components/AdminHead.astro';
+---
+<Page title="Moves, Flora Villas admin" description="Admin page for moves at Flora Villas." noindex>
+  <section class="wrap block first account" id="admin-moves">
+    <p class="muted" id="loading">Loading moves.</p>
+    <div id="page" hidden>
+      <AdminHead here="admin-moves.html" title="Moves" />
+      <p class="message" id="page-message" role="status"></p>
+      <section class="part"><h2>Waiting for you</h2><ul id="waiting" class="moves"></ul></section>
+      <section class="part">
+        <div class="head"><h2>Approved and coming up</h2><button class="button quiet" type="button" id="print-gate">Print for the gate</button></div>
+        <ul id="coming" class="moves"></ul>
+      </section>
+      <details class="part"><summary><h3>Past, declined and cancelled</h3></summary><ul id="past" class="moves"></ul></details>
+      <div id="gate" class="gate"></div>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>
