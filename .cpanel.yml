@@ -1,0 +1,7 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH="$HOME/public_html"
+    # Remove unit pages first, so that a unit taken off the site does not stay online.
+    - /bin/rm -f "$DEPLOYPATH"/unit-*.html "$DEPLOYPATH"/*-unit.html
+    - /bin/cp -R *.html *.css *.js *.svg *.xml *.txt img fonts .htaccess "$DEPLOYPATH/"
