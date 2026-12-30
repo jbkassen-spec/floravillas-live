@@ -11,7 +11,11 @@ header('X-Content-Type-Options: nosniff');
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
-const MAX_IMPORT = 200;
+const MAX_IMPORT = 100;
+// One fixed strength on every PHP version, so that all sign-in checks take equally long.
+const HASH_COST = 12;
+// The hash of a random text nobody knows, checked when a login name does not exist.
+const NOBODY = '$2y$12$J/X3Y.Cdf.gUaqzwMRH6heW5eLiNi3IlZgSCM9bXAhU/AYGNVcB5i';
 
 final class Fail extends Exception
 {
@@ -81,6 +85,11 @@ function audit(?int $actor, string $action, ?int $target = null, string $detail 
 }
 
 // ---------- input ----------
+
+function hashOf(string $password): string
+{
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => HASH_COST]);
+}
 
 function text(array $in, string $key, string $label, int $max, bool $required = true): ?string
 {
@@ -263,7 +272,7 @@ function createPerson(array $p, int $actor): array
     $temp = tempPassword();
     q(
         'INSERT INTO users (login, first_name, last_name, email, phone, role, unit, relation, password_hash, temp_expires, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-        [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['role'], $p['unit'], $p['relation'], password_hash($temp, PASSWORD_DEFAULT), at(TEMP_DAYS * 86400), at()]
+        [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['role'], $p['unit'], $p['relation'], hashOf($temp), at(TEMP_DAYS * 86400), at()]
     );
     $id = (int) db()->lastInsertId();
     audit($actor, 'login_created', $id, $login);
@@ -341,7 +350,7 @@ switch ($route) {
         $password = checkPassword($in['password'] ?? null, ['login' => $login, 'email' => $p['email']]);
         q(
             "INSERT INTO users (login, first_name, last_name, email, phone, role, unit, relation, password_hash, must_change, details_confirmed_at, created_at) VALUES (?,?,?,?,?,'admin',?,?,?,0,?,?)",
-            [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['unit'], $p['relation'], password_hash($password, PASSWORD_DEFAULT), at(), at()]
+            [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['unit'], $p['relation'], hashOf($password), at(), at()]
         );
         audit(null, 'first_admin', (int) db()->lastInsertId(), $login);
         send(200, ['login' => $login]);
@@ -352,7 +361,7 @@ switch ($route) {
         countTry($login);
         $user = q('SELECT * FROM users WHERE login = ? OR email = ? LIMIT 1', [$login, $login])->fetch() ?: null;
         // Always check a hash, so that the reply takes as long for unknown names.
-        $ok = password_verify($password, $user['password_hash'] ?? '$2y$10$Ptkv85oPK5mOc52vWAk.WevH1ALdOeu0NrizegMV4YL2ux95s108q');
+        $ok = password_verify($password, $user['password_hash'] ?? NOBODY);
         if (!$user || !$ok || !$user['active']) {
             throw new Fail(401, 'The login name or password is not right.');
         }
@@ -384,7 +393,7 @@ switch ($route) {
         if (password_verify($new, $user['password_hash'])) {
             throw new Fail(422, 'Choose a password you have not used here yet.');
         }
-        q('UPDATE users SET password_hash = ?, must_change = 0, temp_expires = NULL WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $user['id']]);
+        q('UPDATE users SET password_hash = ?, must_change = 0, temp_expires = NULL WHERE id = ?', [hashOf($new), $user['id']]);
         q('DELETE FROM sessions WHERE user_id = ?', [$user['id']]);
         q('DELETE FROM login_attempts WHERE login = ?', [$user['login']]);
         audit((int) $user['id'], 'password_changed', (int) $user['id']);
@@ -469,7 +478,7 @@ switch ($route) {
             throw new Fail(422, 'Change your own password on your account page.');
         }
         $temp = tempPassword();
-        q('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', [password_hash($temp, PASSWORD_DEFAULT), at(TEMP_DAYS * 86400), $id]);
+        q('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', [hashOf($temp), at(TEMP_DAYS * 86400), $id]);
         q('DELETE FROM sessions WHERE user_id = ?', [$id]);
         q('DELETE FROM login_attempts WHERE login IN (?, ?)', [$u['login'], $u['email'] ?? $u['login']]);
         audit((int) $admin['id'], 'password_reset', $id);
