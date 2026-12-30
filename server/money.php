@@ -53,7 +53,7 @@ function allOrNothing(mixed $rows, callable $each): array
         throw new Fail(422, 'Add between 1 and 300 lines at a time.');
     }
     $done = $errors = [];
-    db()->beginTransaction();
+    begin();
     foreach (array_values($rows) as $i => $row) {
         try {
             $done[] = $each(is_array($row) ? $row : []);
@@ -62,10 +62,10 @@ function allOrNothing(mixed $rows, callable $each): array
         }
     }
     if ($errors) {
-        db()->rollBack();
+        rollBack();
         throw new Fail(422, 'Nothing was saved. Fix these lines and try again.', ['lines' => $errors]);
     }
-    db()->commit();
+    commit();
     return $done;
 }
 
@@ -111,7 +111,9 @@ function saveReading(array $row, string $kind, string $on, bool $allowNew, int $
         }
         // One meter of each kind per unit: a new number replaces the old meter, whose readings are kept.
         q('UPDATE meters SET active = 0 WHERE unit = ? AND kind = ?', [$unit, $kind]);
-        q('INSERT INTO meters (unit, kind, number) VALUES (?,?,?) ON DUPLICATE KEY UPDATE active = 1', [$unit, $kind, $number ?? 'Main']);
+        if (!q('UPDATE meters SET active = 1 WHERE unit = ? AND kind = ? AND number = ?', [$unit, $kind, $number ?? 'Main'])->rowCount()) {
+            q('INSERT INTO meters (unit, kind, number) VALUES (?,?,?)', [$unit, $kind, $number ?? 'Main']);
+        }
         $meter = q('SELECT * FROM meters WHERE unit = ? AND kind = ? AND active = 1', [$unit, $kind])->fetch();
     }
     foreach (q('SELECT read_on, value FROM readings WHERE meter_id = ?', [$meter['id']])->fetchAll() as $r) {
@@ -122,7 +124,7 @@ function saveReading(array $row, string $kind, string $on, bool $allowNew, int $
             throw new Fail(422, "The reading for unit $unit does not fit: it was {$r['value']} on {$r['read_on']}.");
         }
     }
-    q('INSERT INTO readings (meter_id, read_on, value, created_by) VALUES (?,?,?,?)', [$meter['id'], $on, $value, $admin]);
+    q('INSERT INTO readings (meter_id, read_on, value, created_by) VALUES (?,?,?,?)', [$meter['id'], $on, number_format((float) $value, 2, '.', ''), $admin]);
     return (int) db()->lastInsertId();
 }
 
@@ -131,7 +133,7 @@ function metersOf(string $unit, ?string $since): array
 {
     $out = [];
     foreach (q('SELECT * FROM meters WHERE unit = ? ORDER BY active DESC, kind', [$unit])->fetchAll() as $m) {
-        $rows = q('SELECT r.id, r.read_on, r.value, p.taken_at, p.suggested, CONCAT_WS(CHAR(32), o.first_name, o.last_name) AS owner FROM readings r LEFT JOIN reading_photos p ON p.reading_id = r.id LEFT JOIN users o ON o.id = p.owner_id WHERE r.meter_id = ? ORDER BY r.read_on', [$m['id']])->fetchAll();
+        $rows = q('SELECT r.id, r.read_on, r.value, p.taken_at, p.suggested, o.first_name AS owner_first, o.last_name AS owner_last FROM readings r LEFT JOIN reading_photos p ON p.reading_id = r.id LEFT JOIN users o ON o.id = p.owner_id WHERE r.meter_id = ? ORDER BY r.read_on', [$m['id']])->fetchAll();
         if ($since !== null) {
             // Start at the last reading before this household arrived.
             $first = 0;
@@ -148,7 +150,7 @@ function metersOf(string $unit, ?string $since): array
         }
         $list = [];
         foreach ($rows as $i => $r) {
-            $list[] = ['id' => (int) $r['id'], 'read_on' => $r['read_on'], 'value' => $r['value'], 'used' => $i ? number_format((float) $r['value'] - (float) $rows[$i - 1]['value'], 2, '.', '') : null, 'photo' => $r['taken_at'] !== null] + ($since === null ? ['taken_at' => $r['taken_at'], 'suggested' => $r['suggested'], 'owner' => $r['owner']] : []);
+            $list[] = ['id' => (int) $r['id'], 'read_on' => $r['read_on'], 'value' => $r['value'], 'used' => $i ? number_format((float) $r['value'] - (float) $rows[$i - 1]['value'], 2, '.', '') : null, 'photo' => $r['taken_at'] !== null] + ($since === null ? ['taken_at' => $r['taken_at'], 'suggested' => $r['suggested'], 'owner' => trim("{$r['owner_first']} {$r['owner_last']}")] : []);
         }
         $out[] = ['unit' => $m['unit'], 'kind' => $m['kind'], 'number' => $m['number'], 'active' => (bool) $m['active'], 'readings' => array_slice(array_reverse($list), 0, 24)];
     }

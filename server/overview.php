@@ -162,7 +162,7 @@ function overviewRoutes(string $route): void
             $unit = unitNumber($_GET['unit'] ?? null);
             send(200, [
                 'unit' => $unit,
-                'people' => array_map(fn ($p) => hideContacts($p, $u), q("SELECT CONCAT_WS(CHAR(32), first_name, last_name) AS name, relation, phone, email, login FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", [$unit])->fetchAll()),
+                'people' => array_map(fn ($p) => hideContacts(['name' => "{$p['first_name']} {$p['last_name']}"] + array_diff_key($p, ['first_name' => 1, 'last_name' => 1]), $u), q("SELECT first_name, last_name, relation, phone, email, login FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", [$unit])->fetchAll()),
                 'bills' => array_map(fn ($b) => billRow($b) + ['name' => "{$b['first_name']} {$b['last_name']}"], q('SELECT b.*, u.first_name, u.last_name FROM bills b JOIN users u ON u.id = b.user_id WHERE b.unit = ? ORDER BY b.period DESC, b.id DESC LIMIT 100', [$unit])->fetchAll()),
                 'meters' => metersOf($unit, null),
                 'moves' => q('SELECT kind, move_on, start_at, status FROM moves WHERE unit = ? ORDER BY move_on DESC LIMIT 20', [$unit])->fetchAll(),

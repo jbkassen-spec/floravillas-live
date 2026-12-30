@@ -1,5 +1,5 @@
 // Lays the site out as on Afrihost, in a temporary folder, and serves it with PHP.
-// Needs an empty MySQL or MariaDB database, named in FV_TEST_DB_HOST, _NAME, _USER and _PASS.
+// Uses a SQLite file, or an empty MySQL or MariaDB database named in FV_TEST_DB_HOST, _NAME, _USER and _PASS.
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,11 +13,12 @@ export const start = async (port = 8123) => {
   cpSync(join(root, 'dist'), join(home, 'public_html'), { recursive: true });
   cpSync(join(root, 'server'), join(home, 'floravillas-app'), { recursive: true });
   const env = process.env;
-  if (!/test/.test(env.FV_TEST_DB_NAME || '')) throw new Error('FV_TEST_DB_NAME must be set and contain "test".');
+  const name = env.FV_TEST_DB_NAME;
+  if (name && !/test/.test(name)) throw new Error('FV_TEST_DB_NAME must contain "test".');
   const php = (v) => `'${String(v).replace(/[\\']/g, '\\$&')}'`;
   const configure = () => {
     mkdirSync(join(home, 'floravillas-private'), { recursive: true });
-    writeFileSync(join(home, 'floravillas-private/config.php'), `<?php return ['db_host' => ${php(env.FV_TEST_DB_HOST || '127.0.0.1')}, 'db_name' => ${php(env.FV_TEST_DB_NAME)}, 'db_user' => ${php(env.FV_TEST_DB_USER || 'root')}, 'db_pass' => ${php(env.FV_TEST_DB_PASS || '')}, 'setup_key' => ${php(KEY)}, 'insecure_http_for_tests' => true];`);
+    writeFileSync(join(home, 'floravillas-private/config.php'), `<?php return [${name ? `'db_host' => ${php(env.FV_TEST_DB_HOST || '127.0.0.1')}, 'db_name' => ${php(name)}, 'db_user' => ${php(env.FV_TEST_DB_USER || 'root')}, 'db_pass' => ${php(env.FV_TEST_DB_PASS || '')}` : "'sqlite' => true"}, 'setup_key' => ${php(KEY)}, 'insecure_http_for_tests' => true];`);
   };
   const child = spawn('php', ['-d', 'opcache.enable_cli=0', '-S', `127.0.0.1:${port}`, '-t', join(home, 'public_html'), join(root, 'tests/api/router.php')], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...env, PHP_CLI_SERVER_WORKERS: '6' } });
   // Show our own server errors, so that a failing test explains itself.

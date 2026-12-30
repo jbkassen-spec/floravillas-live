@@ -51,11 +51,36 @@ function config(): array
     if ($config === null) {
         $file = dirname(__DIR__) . '/floravillas-private/config.php';
         $config = is_file($file) ? require $file : [];
-        if (empty($config['db_name'])) {
+        if (empty($config['db_name']) && !onFile($config)) {
             throw new Fail(503, 'Online accounts are not open yet. For help, use the email addresses below.');
         }
     }
     return $config;
+}
+
+/** True when the data is kept in one SQLite file next to this config, instead of in MySQL. */
+function onFile(?array $config = null): bool
+{
+    return (($config ?? config())['sqlite'] ?? null) === true;
+}
+
+function openFile(): PDO
+{
+    if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        throw new Fail(503, 'The server needs the pdo_sqlite extension for PHP. Switch it on in cPanel, under Select PHP Version.');
+    }
+    $file = dirname(__DIR__) . '/floravillas-private/portal.sqlite';
+    if (!is_file($file)) {
+        touch($file);
+        chmod($file, 0600);
+    }
+    $db = new PDO("sqlite:$file", null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_TIMEOUT => 30, // seconds to wait while someone else is saving
+    ]);
+    $db->exec('PRAGMA foreign_keys = ON');
+    return $db;
 }
 
 function db(): PDO
@@ -63,6 +88,11 @@ function db(): PDO
     static $db = null;
     if ($db === null) {
         $c = config();
+        if (onFile()) {
+            $db = openFile();
+            prepareTables($db);
+            return $db;
+        }
         $db = new PDO("mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4", $c['db_user'], $c['db_pass'], [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -73,10 +103,10 @@ function db(): PDO
     return $db;
 }
 
-/** Creates or updates the tables when schema.sql has changed since the last visit. */
+/** Creates or updates the tables when the schema file has changed since the last visit. */
 function prepareTables(PDO $db): void
 {
-    $file = __DIR__ . '/schema.sql';
+    $file = __DIR__ . (onFile() ? '/schema.sqlite.sql' : '/schema.sql');
     $version = (string) md5_file($file);
     $current = function () use ($db): string {
         try {
@@ -88,14 +118,30 @@ function prepareTables(PDO $db): void
     if ($current() === $version) {
         return;
     }
-    $db->query("SELECT GET_LOCK('floravillas_schema', 20)")->fetchColumn();
+    onFile() ? $db->exec('BEGIN IMMEDIATE') : $db->query("SELECT GET_LOCK('floravillas_schema', 20)")->fetchColumn();
     if ($current() !== $version) {
         foreach (array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', (string) file_get_contents($file))))) as $sql) {
             $db->exec($sql);
         }
         $db->prepare("REPLACE INTO meta (k, v) VALUES ('schema', ?)")->execute([$version]);
     }
-    $db->query("SELECT RELEASE_LOCK('floravillas_schema')")->fetchColumn();
+    onFile() ? $db->exec('COMMIT') : $db->query("SELECT RELEASE_LOCK('floravillas_schema')")->fetchColumn();
+}
+
+/** One person saves at a time in a SQLite file, so take the turn at the start instead of halfway. */
+function begin(): void
+{
+    onFile() ? db()->exec('BEGIN IMMEDIATE') : db()->beginTransaction();
+}
+
+function commit(): void
+{
+    onFile() ? db()->exec('COMMIT') : db()->commit();
+}
+
+function rollBack(): void
+{
+    onFile() ? db()->exec('ROLLBACK') : db()->rollBack();
 }
 
 function q(string $sql, array $args = []): PDOStatement
@@ -290,7 +336,7 @@ function checkUnique(array $p, int $except = 0): void
     if ($p['email'] && q('SELECT 1 FROM users WHERE email = ? AND id <> ?', [$p['email'], $except])->fetchColumn()) {
         throw new Fail(409, "{$p['email']} already belongs to another person.");
     }
-    if (q('SELECT 1 FROM users WHERE first_name = ? AND last_name = ? AND unit <=> ? AND id <> ?', [$p['first_name'], $p['last_name'], $p['unit'], $except])->fetchColumn()) {
+    if (q('SELECT 1 FROM users WHERE first_name = ? AND last_name = ? AND unit ' . (onFile() ? 'IS' : '<=>') . ' ? AND id <> ?', [$p['first_name'], $p['last_name'], $p['unit'], $except])->fetchColumn()) {
         throw new Fail(409, "{$p['first_name']} {$p['last_name']} already has a login" . ($p['unit'] ? " for unit {$p['unit']}." : '.'));
     }
 }

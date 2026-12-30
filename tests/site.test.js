@@ -144,3 +144,10 @@ test('search engines get dated pages, described photos, one address, and links b
   assert.match(read('index.html'), /<h1[^>]*>Flora Villas: two-bedroom apartments in Florida, Roodepoort<\/h1>/);
   assert.match(read('.htaccess'), /RewriteCond %\{HTTP_HOST\} \^www/);
 });
+
+test('the SQLite and MySQL versions of the database have the same tables and columns', () => {
+  const tables = (file) => Object.fromEntries([...readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8').matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(\n(.*?)\n\)/gs)]
+    .map(([, name, body]) => [name, body.split('\n').map((l) => l.trim().split(' ')[0]).filter((c) => /^[a-z]/.test(c))]));
+  assert.ok(Object.keys(tables('schema.sql')).length >= 12);
+  assert.deepEqual(tables('schema.sqlite.sql'), tables('schema.sql'));
+});

@@ -1,6 +1,6 @@
 # Resident accounts
 
-Admins create every login. There is no sign-up. All data is in a MySQL database on Afrihost.
+Admins create every login. There is no sign-up. All data is on Afrihost, in one private SQLite file. The hosting plan has no MySQL, but the code can also use it.
 
 ## How it works
 
@@ -61,7 +61,7 @@ Residents use the moving form to move in, move out or move furniture. It follows
 
 ## Updating the database
 
-The app updates its own tables after a deploy. Every statement in `server/schema.sql` must be safe to run again.
+The app updates its own tables after a deploy. Every statement in `server/schema.sqlite.sql` and `server/schema.sql` must be safe to run again. Change both together. A test compares them.
 
 ## Where things are on the server
 
@@ -69,7 +69,7 @@ The app updates its own tables after a deploy. Every statement in `server/schema
 |---|---|
 | `public_html` | The website. `api/index.php` only starts the code below. |
 | `floravillas-app` | The accounts code. Each deploy replaces it. |
-| `floravillas-private` | `config.php` with the database password, which you create by hand, and `files` with the PDF bills and meter photos. A deploy never touches it. |
+| `floravillas-private` | `config.php`, which you create by hand, `portal.sqlite` with all the data, and `files` with the PDF bills and meter photos. A deploy never touches it. |
 
 ## Opening accounts, once
 
@@ -77,21 +77,22 @@ Until these steps are done, the Residents page says that accounts are not open y
 
 1. Make sure `https://floravillas.co.za` has a valid certificate. The accounts refuse to work without https.
 2. In cPanel, open MultiPHP Manager and check that the domain uses PHP 8.1 or newer.
-3. In cPanel, open MySQL Databases. Create a database, create a user with a generated password, and add the user to the database with All Privileges.
-4. In File Manager, go to your home folder, not `public_html`. Create a folder named `floravillas-private`.
-5. Copy `floravillas-app/config.example.php` into it, rename the copy to `config.php`, and fill in the database name, user and password. For `setup_key`, type a long random text of at least 24 characters.
-6. Set the permissions of `config.php` to 0600.
-7. Open `https://floravillas.co.za/setup.html`, enter the setup key and create the first admin.
-8. Clear the `setup_key` in `config.php`. Setup also refuses to run again once an admin exists.
+3. In File Manager, go to your home folder, not `public_html`. Create a folder named `floravillas-private`.
+4. Copy `floravillas-app/config.example.php` into it and rename the copy to `config.php`. For `setup_key`, type a long random text of at least 24 letters and numbers. Leave the `sqlite` line as it is.
+5. Set the permissions of `config.php` to 0600.
+6. Open `https://floravillas.co.za/setup.html`, enter the setup key and create the first admin. This also creates the database file.
+7. Clear the `setup_key` in `config.php`. Setup also refuses to run again once an admin exists.
+
+To use MySQL instead, remove the `sqlite` line and fill in the database name, user and password. This starts empty: data does not move over by itself.
 
 Never put the real `config.php` in GitHub, in `public_html`, in an email or in a chat.
 
 ## Backups
 
-Two things must be backed up together: the database, and the `floravillas-private/files` folder with the PDFs and meter photos.
+Everything is in the `floravillas-private` folder: the data, the PDFs, the meter photos and the settings.
 
-- **To back up:** in cPanel, open Backup and download the MySQL database. In File Manager, compress `floravillas-private/files` and download it. Do this at least monthly, after the statements are loaded, and keep the copies somewhere private.
-- **To restore:** create an empty database, import the backup in phpMyAdmin, put the files folder back, and point `config.php` to that database.
+- **To back up:** in File Manager, compress `floravillas-private` and download the zip. Do it at a quiet time, so that nobody is saving, at least monthly after the statements are loaded. Then delete the zip from the server and keep your copy somewhere private.
+- **To restore:** put the folder back in your home folder, next to `public_html`.
 
 ## Safeguards
 
@@ -110,4 +111,4 @@ Two things must be backed up together: the database, and the `floravillas-privat
 
 ## Tests
 
-`npm run test:api` needs PHP and an empty MySQL or MariaDB database whose name contains "test". Set `FV_TEST_DB_HOST`, `FV_TEST_DB_NAME`, `FV_TEST_DB_USER` and `FV_TEST_DB_PASS`. GitHub runs these tests on each pull request.
+`npm run test:api` needs PHP and uses a SQLite file. To test MySQL or MariaDB, make an empty database whose name contains "test", and set `FV_TEST_DB_HOST`, `FV_TEST_DB_NAME`, `FV_TEST_DB_USER` and `FV_TEST_DB_PASS`. GitHub runs all three on each pull request.
