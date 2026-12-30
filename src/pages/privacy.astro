@@ -2,31 +2,73 @@
 import Page from '../layouts/Page.astro';
 import Email from '../components/Email.astro';
 import { site } from '../data/site.js';
+const stored = [
+  ['Your name, unit, and whether you are an owner or a tenant', 'To give you a login and link you to your bills and meters', 'The office’s records'],
+  ['Your email address and phone number, if we have them', 'To reach you about your account, bills and moves', 'The office’s records, or you'],
+  ['Your bills, their PDF statements, and whether they are paid', 'To show what you owe and manage the complex’s finances', 'The managing agent and the office'],
+  ['Meter numbers, readings, and photos of the meters', 'To work out how much each unit used and settle questions', 'The meter reader'],
+  ['Moving forms: dates, vehicle, and the names and phone numbers of the owner and letting agent', 'To approve a move and tell the gate', 'You'],
+  ['A record of logins and changes, including the IP address of recent sign-in tries', 'To keep accounts safe and show who changed what', 'The website itself'],
+];
 ---
-<Page title="Privacy policy, FloraVillas" description="What personal information the FloraVillas website handles, why, and your rights under South Africa’s POPIA." crumbs={[['Privacy policy', 'privacy.html']]}>
+<Page title="Privacy policy, Flora Villas" description="What personal information the Flora Villas website and residents’ portal keep, why, who can see it, and your rights under South Africa’s POPIA." crumbs={[['Privacy policy', 'privacy.html']]}>
   <article class="wrap block first prose">
     <h1>Privacy policy</h1>
     <p class="muted">Last updated {site.legalUpdated}</p>
-    <p class="lead">You can use this website without telling us who you are. It has no enquiry forms, no advertising and no visitor tracking.</p>
+    <p class="lead">Anyone can read this website without telling us who they are. It has no advertising, and we do not track visitors. Residents with a login should also read the part about accounts.</p>
+
     <h2>Who is responsible</h2>
-    <p>{site.owner} runs this website and is the responsible party under the Protection of Personal Information Act 4 of 2013 (POPIA). For privacy questions, write to the Information Officer at <Email to="compliance" />.</p>
-    <h2>What we handle</h2>
+    <p>{site.owner}, {site.address}, 1710, runs this website. It is the responsible party under the Protection of Personal Information Act 4 of 2013 (POPIA). For anything about your privacy, write to the Information Officer at <Email to="compliance" />.</p>
+
+    <h2>When you visit the website</h2>
     <ul>
       <li>Server records. Our hosting company records the IP address, browser, time and page of each visit. We use these only to keep the site secure and working.</li>
-      <li>Your choices. Your light or dark setting and your cookie choice are kept in your own browser. They are not sent to us.</li>
+      <li>Your choices. Your light or dark setting and your answer about maps stay in your own browser. They are not sent to us.</li>
       <li>Calls and emails. If you contact us, we use your details to answer you and keep a record of the request.</li>
     </ul>
+
+    <h2 id="accounts">When you have a resident’s login</h2>
+    <p>The office creates every login. You cannot sign up yourself. This is what the portal keeps:</p>
+    <table>
+      <thead><tr><th scope="col">What</th><th scope="col">Why</th><th scope="col">Where it comes from</th></tr></thead>
+      <tbody>{stored.map(([what, why, from]) => <tr><td data-l="What"><span>{what}</span></td><td data-l="Why">{why}</td><td data-l="From">{from}</td></tr>)}</tbody>
+    </table>
+    <p>Your password is stored in a form that nobody can read, including us. The portal takes no payments and holds no bank or card details.</p>
+    <p>You do not have to use the portal. Without it, ask the office for your statements and send the moving form on paper. The body corporate still needs your name, unit and contact details to run the complex, and we cannot approve a move without the details on the form.</p>
+
+    <h2>Who can see it</h2>
+    <ul>
+      <li>You see your own bills, meters, moves and details.</li>
+      <li>Trustees and the office’s admins see everything in the portal.</li>
+      <li>Shareholders who were given access see every unit’s residents, bills, meters and moves, including what is unpaid. They do not see phone numbers, email addresses or login names.</li>
+      <li>The meter reader sees unit numbers and meters, without names.</li>
+      <li>Trafalgar, our managing agent, receives the monthly meter report, with unit numbers and names. It prepares the statements.</li>
+      <li>The guards at the gate receive the list of approved moves.</li>
+      <li>Afrihost, our hosting company, stores the website and its database for us.</li>
+    </ul>
+    <p>We also share information when the law requires it. We do not sell it.</p>
+
+    <h2>Other companies</h2>
+    <p>If you allow maps, Google receives your IP address and may set cookies. It may process that information outside South Africa under <a href="https://policies.google.com/privacy" rel="noopener">its own privacy policy</a>.</p>
+    <p>The Android app can read the number on a meter photo. This happens on the phone, and the photo is not sent to Google. Google’s software in the app may send Google technical information about how it runs.</p>
+    <p>Property24, Private Property and the estate agencies have their own policies, which apply once you follow a link to them.</p>
+
     <h2>Why we may use it</h2>
-    <p>We rely on our legitimate interest in a secure, working website, on your request when you contact us, and on your consent for Google Maps.</p>
-    <h2>Who else receives it</h2>
-    <p>Our hosting company, Afrihost, processes server records for us. If you allow maps, Google receives your IP address and may set cookies, and it may process that information outside South Africa under <a href="https://policies.google.com/privacy" rel="noopener">its own privacy policy</a>. Property24, Private Property and the estate agencies have their own policies, which apply once you follow a link to them.</p>
-    <p>We do not sell personal information.</p>
+    <ul>
+      <li>To do what the law asks of a body corporate, including under the Sectional Titles Schemes Management Act 8 of 2011.</li>
+      <li>For our legitimate interest in running the complex and keeping the website and gate secure.</li>
+      <li>Because you asked us to, such as when you send a moving form or an email.</li>
+      <li>With your consent, for Google Maps.</li>
+    </ul>
+
     <h2>How long we keep it</h2>
-    <p>We keep personal information only as long as we need it for the reasons above, or as long as the law requires.</p>
-    <h2>Resident accounts</h2>
-    <p>Online accounts are not open yet. We will update this policy before they are.</p>
+    <p>We keep your details while you own or live in a unit. We keep bills, meter readings and moving forms for as long as the law requires a body corporate to keep its records, and then delete them. When you leave, ask the office to switch off your login.</p>
+
+    <h2>How we protect it</h2>
+    <p>The connection is encrypted, the portal checks on every request what you may see, and too many wrong passwords block a login for a while. If someone gets hold of your information without permission, we will tell you and the Information Regulator, as POPIA requires.</p>
+
     <h2>Your rights</h2>
-    <p>You may ask what we hold about you, have it corrected or deleted, object to its use, and withdraw consent. Use the contact details above. You may also complain to the Information Regulator:</p>
+    <p>You may ask what we hold about you, have it corrected or deleted, object to its use, and withdraw consent. You can report wrong details on your account page, or use the contact details above. You may also complain to the Information Regulator:</p>
     <ul>
       <li><a href="mailto:POPIAComplaints@inforegulator.org.za">POPIAComplaints@inforegulator.org.za</a></li>
       <li>0800 017 160 or 010 023 5200</li>

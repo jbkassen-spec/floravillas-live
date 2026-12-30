@@ -3,23 +3,25 @@ import Page from '../layouts/Page.astro';
 import Email from '../components/Email.astro';
 import { site } from '../data/site.js';
 const rows = [
-  ['fv-theme', 'FloraVillas', 'Remembers light or dark mode, if you change it.', 'Until you clear it'],
-  ['fv-consent', 'FloraVillas', 'Remembers your answer about maps.', 'Until you clear it'],
+  ['fv_session', 'Flora Villas', 'A cookie that keeps you signed in to the residents’ portal. Set only when you sign in.', '7 days for residents, 12 hours for the office. Signing out removes it'],
+  ['fv-theme', 'Flora Villas', 'Remembers light or dark mode, if you change it.', 'Until you clear it'],
+  ['fv-consent', 'Flora Villas', 'Remembers your answer about maps.', 'Until you clear it'],
   ['Google Maps cookies', 'Google', 'Set by Google when the map loads. Only if you allow maps.', 'Set by Google'],
 ];
 ---
-<Page title="Cookie policy, FloraVillas" description="The two browser settings the FloraVillas website stores, the optional Google Maps cookies, and how to change your choice." crumbs={[['Cookie policy', 'cookies.html']]}>
+<Page title="Cookie policy, Flora Villas" description="The browser settings and sign-in cookie the Flora Villas website uses, the optional Google Maps cookies, and how to change your choice." crumbs={[['Cookie policy', 'cookies.html']]}>
   <article class="wrap block first prose">
     <h1>Cookie policy</h1>
     <p class="muted">Last updated {site.legalUpdated}</p>
-    <p class="lead">We set no cookies of our own. We keep two small settings in your browser, and Google Maps loads only if you allow it.</p>
+    <p class="lead">If you only read this website, we set no cookies of our own. We keep two small settings in your browser, signing in sets one cookie, and Google Maps loads only if you allow it.</p>
     <h2>What is stored</h2>
     <table>
       <thead><tr><th>Name</th><th>Set by</th><th>Purpose</th><th>Kept</th></tr></thead>
       <tbody>{rows.map((r) => <tr>{r.map((c, i) => <td data-l={['Name', 'Set by', 'Purpose', 'Kept'][i]}>{c}</td>)}</tr>)}</tbody>
     </table>
+    <p>The portal cannot keep you signed in without its cookie, so we do not ask for consent for it. It does not follow you around the website or to other sites.</p>
     <h2>Change your choice</h2>
-    <p>You can change your mind at any time. If you turn maps off, clear Google’s existing cookies in your browser settings.</p>
+    <p>For maps, you can change your mind at any time. If you turn maps off, clear Google’s existing cookies in your browser settings.</p>
     <button class="button quiet" type="button" data-cookie-settings>Cookie settings</button>
     <h2>More about your information</h2>
     <p>Read our <a href="privacy.html">privacy policy</a>, or write to <Email to="compliance" />.</p>

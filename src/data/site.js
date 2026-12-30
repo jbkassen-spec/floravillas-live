@@ -5,7 +5,7 @@ export const site = {
   phoneHref: 'tel:+27112145200',
   geo: { latitude: -26.1732649, longitude: 27.905373 },
   // Named in the privacy policy and terms.
-  owner: 'FloraVillas',
+  owner: 'Flora Villas Body Corporate',
   email: {
     compliance: 'compliance@floravillas.co.za', // privacy and terms
     general: 'communications@floravillas.co.za', // public enquiries

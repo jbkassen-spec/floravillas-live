@@ -19,7 +19,7 @@ Use the same details as the website:
 | Phone | 011 214 5200 |
 | Website | https://floravillas.co.za/ |
 
-Description: "Flora Villas is a secure complex of 132 two-bedroom apartments near Florida Lake in Florida, Roodepoort. Residents share a garden with a swimming pool, playground, thatched lapa and braai area, with guards on duty day and night."
+Description: "Flora Villas is a secure complex of 132 apartments near Florida Lake in Florida, Roodepoort. Residents share a garden with a swimming pool, playground, thatched lapa and braai area, with guards on duty day and night."
 
 Ask real residents for honest reviews, and answer every review. Never pay for reviews or write them yourself.
 
