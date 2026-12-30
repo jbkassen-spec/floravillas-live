@@ -2,7 +2,7 @@
 
 cPanel deploys straight from `main`. The finished site is committed in `dist/`, and `.cpanel.yml` copies that folder into `public_html`, so the server does not need Node.
 
-The copy step is tested locally, but not yet on the real Afrihost account.
+First deployed on 30 December 2026. The domain's A records for `floravillas.co.za` and `www` point to the cPanel server, 154.0.163.158.
 
 ## First time only
 

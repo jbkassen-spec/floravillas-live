@@ -1,4 +1,6 @@
 Options -Indexes
+# The host's own holding page must never win over the home page.
+DirectoryIndex index.html
 ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
