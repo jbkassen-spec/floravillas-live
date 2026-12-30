@@ -61,9 +61,7 @@ test('Google Maps is never in the page before consent', () => {
   for (const page of pages) assert.ok(!/<iframe/.test(read(page)), page);
 });
 
-// Runs for a build with SITE_URL set, as the publish workflow does.
-const live = read('index.html').includes('rel="canonical"');
-test('a live build has canonicals, structured data, and a complete sitemap', { skip: !live && 'draft build' }, () => {
+test('the site has canonicals, structured data, and a complete sitemap', () => {
   const xml = read('sitemap.xml');
   for (const page of pages.filter((p) => !['404.html', 'sign-in.html', 'sitemap.html'].includes(p))) {
     const html = read(page);

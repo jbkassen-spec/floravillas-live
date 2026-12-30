@@ -1,0 +1,2 @@
+# Built files: keep them byte for byte and out of diffs.
+dist/** -text -diff linguist-generated
