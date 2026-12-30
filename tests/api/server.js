@@ -19,7 +19,9 @@ export const start = async (port = 8123) => {
     mkdirSync(join(home, 'floravillas-private'), { recursive: true });
     writeFileSync(join(home, 'floravillas-private/config.php'), `<?php return ['db_host' => ${php(env.FV_TEST_DB_HOST || '127.0.0.1')}, 'db_name' => ${php(env.FV_TEST_DB_NAME)}, 'db_user' => ${php(env.FV_TEST_DB_USER || 'root')}, 'db_pass' => ${php(env.FV_TEST_DB_PASS || '')}, 'setup_key' => ${php(KEY)}, 'insecure_http_for_tests' => true];`);
   };
-  const child = spawn('php', ['-d', 'opcache.enable_cli=0', '-S', `127.0.0.1:${port}`, '-t', join(home, 'public_html'), join(root, 'tests/api/router.php')], { stdio: 'ignore', env: { ...env, PHP_CLI_SERVER_WORKERS: '6' } });
+  const child = spawn('php', ['-d', 'opcache.enable_cli=0', '-S', `127.0.0.1:${port}`, '-t', join(home, 'public_html'), join(root, 'tests/api/router.php')], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...env, PHP_CLI_SERVER_WORKERS: '6' } });
+  // Show our own server errors, so that a failing test explains itself.
+  child.stderr.on('data', (d) => { for (const l of String(d).split('\n')) if (l.includes('floravillas:')) console.error(l); });
   const base = `http://127.0.0.1:${port}/`;
   for (let i = 0; i < 50; i++) {
     try { await fetch(`${base}robots.txt`); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
