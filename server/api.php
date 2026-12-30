@@ -11,6 +11,7 @@ header('X-Content-Type-Options: nosniff');
 
 require __DIR__ . '/money.php';
 require __DIR__ . '/moves.php';
+require __DIR__ . '/photos.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -356,10 +357,11 @@ if ($method === 'POST') {
         throw new Fail(403, 'This request is not allowed.');
     }
     $upload = $route === 'POST admin/bills/#/file';
-    if ($upload) {
+    $photo = $route === 'POST admin/meter-photo';
+    if ($upload || $photo) {
         requireAdmin(); // before reading a large file
     }
-    $limit = $upload ? MAX_FILE : 300000;
+    $limit = $upload ? MAX_FILE : ($photo ? (int) (MAX_PHOTO * 1.4) : 300000);
     $raw = (string) file_get_contents('php://input', false, null, 0, $limit + 1);
     if (strlen($raw) > $limit) {
         throw new Fail(413, $upload ? 'The PDF is larger than 5 MB.' : 'That is too much at once.');
@@ -374,6 +376,7 @@ if ($method === 'POST') {
 
 moneyRoutes($route, $id, $in, $raw);
 moveRoutes($route, $id, $in);
+photoRoutes($route, $id, $in);
 
 switch ($route) {
     case 'POST setup':

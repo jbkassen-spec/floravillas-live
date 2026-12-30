@@ -259,6 +259,20 @@ dt { font-weight: 500; }
 .gate { display: none; }
 #moving h1 { margin-block-start: var(--s2); }
 #my-moves, #moving .lead { margin-block: var(--s2) var(--s4); }
+.scan { max-width: 32rem; }
+.scan h1 { margin-block: var(--s2) var(--s3); }
+.scan .form > .button { justify-self: stretch; text-align: center; }
+.scan img { margin-block-end: var(--s2); border-radius: 4px; max-height: 60vh; object-fit: contain; }
+.scan .shutter { padding-block: 1.125rem; margin-block-end: var(--s2); cursor: pointer; }
+.unseen:focus-visible ~ img, .shutter:has(+ .unseen:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px; }
+.form .unseen { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.form .reading { font-size: var(--t-title); font-weight: 500; }
+.form .who { margin-block: calc(-1 * var(--s2)) var(--s3); }
+.form .who:empty, #s-status:empty { display: none; }
+#progress { margin-block-end: var(--s3); }
+#progress h2 { font-size: var(--t-lead); }
+#progress p { margin-block-end: 0; }
+.people .proof { flex: 1 0 100%; font-size: var(--t-small); }
 .notice { padding: var(--s3); background: var(--tint); border-radius: 4px; }
 .notice p { margin-block-end: var(--s2); }
 .password-box { margin-block-start: var(--s4); }

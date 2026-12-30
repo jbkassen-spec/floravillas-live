@@ -1,6 +1,9 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KEY, start, visitor } from './server.js';
+import { KEY, visitor } from './server.js';
+
+// FV_TARGET=worker tests the Cloudflare version. Without it, the PHP version is tested.
+const { start } = await import(process.env.FV_TARGET === 'worker' ? './worker.js' : './server.js');
 
 let server, admin, slip;
 const PASS = 'correct horse battery';
@@ -22,7 +25,7 @@ test('without a config file, accounts are closed and nothing leaks', async () =>
   const r = await fresh().call('me');
   assert.equal(r.status, 503);
   assert.match(r.body.error, /not open yet/);
-  server.configure();
+  await server.configure();
 });
 
 test('setup needs the key and works only once', async () => {
@@ -266,6 +269,36 @@ test('admins approve or decline, and a tenant needs the owner\'s agreement', asy
   assert.equal((await admin.call(`admin/moves/${id}/decide`, { approve: true, owner_agreed: true })).status, 200);
   await admin.call(`admin/moves/${id}/decide`, { approve: false, note: 'The gate is closed that day' });
   assert.deepEqual((await ben.v.call('moves')).body.moves.map((m) => [m.status, m.office_note]), [['declined', 'The gate is closed that day']]);
+});
+
+// The smallest valid JPEG.
+const jpeg = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+const now = () => Math.floor(Date.now() / 1000);
+const snap = (more) => admin.call('admin/meter-photo', { unit: '201', kind: 'water', value: '12.5', number: 'W1', new_meters: true, taken_at: now(), suggested: '12.6', photo: jpeg, ...more });
+
+test('a meter photo is stored with its reading, date and owner', async () => {
+  const unit = (await admin.call('admin/unit?unit=201')).body;
+  assert.deepEqual(unit.people, [{ name: 'Anna Owner', relation: 'owner' }]);
+  assert.deepEqual((await admin.call('admin/unit?unit=777')).body.people, []);
+  for (const [bad, reason] of [[{ photo: '' }, /photo is missing/], [{ photo: Buffer.from('<?php echo 1;').toString('base64') }, /could not be read/], [{ taken_at: now() + 86400 }, /time of the photo/], [{ taken_at: '1' }, /time of the photo/], [{ unit: '777' }, /No resident has unit 777/], [{ value: 'x' }, /not a number/], [{ new_meters: false }, /Tick the box/]]) {
+    const r = await snap(bad);
+    assert.equal(r.status, 422, JSON.stringify(bad).slice(0, 60));
+    assert.match(r.body.error, reason);
+  }
+  const saved = await snap();
+  assert.equal(saved.status, 200);
+  const { meters, progress } = (await admin.call('admin/meters')).body;
+  const [r] = meters.find((m) => m.unit === '201' && m.kind === 'water').readings;
+  assert.deepEqual([r.value, r.suggested, r.owner, r.photo], ['12.50', '12.6', 'Anna Owner', true]);
+  assert.ok(!progress.water.includes('201') && progress.water.includes('130'), 'the dashboard shows who is left');
+  const [mine] = (await anna.v.call('meters')).body.meters.filter((m) => m.kind === 'water');
+  assert.deepEqual([mine.readings[0].photo, 'owner' in mine.readings[0]], [true, false]);
+  const got = await anna.v.call(`photos/${saved.body.id}`);
+  assert.deepEqual([got.status, got.type, got.body.toString('base64')], [200, 'image/jpeg', jpeg]);
+  for (const v of [ben.v, fresh()]) assert.ok([401, 404].includes((await v.call(`photos/${saved.body.id}`)).status), 'other units cannot open it');
+  for (const path of ['admin/unit?unit=201', 'admin/meter-photo']) assert.equal((await anna.v.call(path, path.includes('photo') ? {} : undefined)).status, 403);
+  await admin.call(`admin/readings/${saved.body.id}/remove`, {});
+  assert.equal((await admin.call(`photos/${saved.body.id}`)).status, 404, 'removing the reading removes the photo');
 });
 
 test('guessing is blocked, even with many tries at once', async () => {

@@ -136,3 +136,17 @@ CREATE TABLE IF NOT EXISTS moves (
   INDEX (move_on),
   FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- A photo that proves a meter reading. "suggested" is what the phone read; the reading itself is what the person confirmed.
+CREATE TABLE IF NOT EXISTS reading_photos (
+  reading_id INT UNSIGNED PRIMARY KEY,
+  unit VARCHAR(5) NOT NULL,
+  owner_id INT UNSIGNED NULL,
+  file VARCHAR(40) NOT NULL,
+  taken_at DATETIME NOT NULL,
+  suggested VARCHAR(20) NULL,
+  created_by INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL,
+  FOREIGN KEY (reading_id) REFERENCES readings(id) ON DELETE CASCADE,
+  FOREIGN KEY (owner_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -88,7 +88,7 @@ function billRow(array $b): array
     return ['id' => (int) $b['id'], 'title' => $b['title'], 'period' => $b['period'], 'unit' => $b['unit'], 'cents' => (int) $b['amount_cents'], 'due_on' => $b['due_on'], 'paid' => $b['paid_at'] !== null, 'has_file' => $b['file'] !== null];
 }
 
-function saveReading(array $row, string $kind, string $on, bool $allowNew, int $admin): void
+function saveReading(array $row, string $kind, string $on, bool $allowNew, int $admin): int
 {
     $unit = strtoupper((string) text($row, 'unit', 'Unit number', 5));
     if (!preg_match('/^[1-9][0-9]{0,3}[A-Z]?$/', $unit)) {
@@ -123,6 +123,7 @@ function saveReading(array $row, string $kind, string $on, bool $allowNew, int $
         }
     }
     q('INSERT INTO readings (meter_id, read_on, value, created_by) VALUES (?,?,?,?)', [$meter['id'], $on, $value, $admin]);
+    return (int) db()->lastInsertId();
 }
 
 /** Meters of a unit with readings, newest first, and how much was used since the reading before. */
@@ -130,7 +131,7 @@ function metersOf(string $unit, ?string $since): array
 {
     $out = [];
     foreach (q('SELECT * FROM meters WHERE unit = ? ORDER BY active DESC, kind', [$unit])->fetchAll() as $m) {
-        $rows = q('SELECT id, read_on, value FROM readings WHERE meter_id = ? ORDER BY read_on', [$m['id']])->fetchAll();
+        $rows = q('SELECT r.id, r.read_on, r.value, p.taken_at, p.suggested, CONCAT_WS(CHAR(32), o.first_name, o.last_name) AS owner FROM readings r LEFT JOIN reading_photos p ON p.reading_id = r.id LEFT JOIN users o ON o.id = p.owner_id WHERE r.meter_id = ? ORDER BY r.read_on', [$m['id']])->fetchAll();
         if ($since !== null) {
             // Start at the last reading before this household arrived.
             $first = 0;
@@ -147,7 +148,7 @@ function metersOf(string $unit, ?string $since): array
         }
         $list = [];
         foreach ($rows as $i => $r) {
-            $list[] = ['id' => (int) $r['id'], 'read_on' => $r['read_on'], 'value' => $r['value'], 'used' => $i ? number_format((float) $r['value'] - (float) $rows[$i - 1]['value'], 2, '.', '') : null];
+            $list[] = ['id' => (int) $r['id'], 'read_on' => $r['read_on'], 'value' => $r['value'], 'used' => $i ? number_format((float) $r['value'] - (float) $rows[$i - 1]['value'], 2, '.', '') : null, 'photo' => $r['taken_at'] !== null] + ($since === null ? ['taken_at' => $r['taken_at'], 'suggested' => $r['suggested'], 'owner' => $r['owner']] : []);
         }
         $out[] = ['unit' => $m['unit'], 'kind' => $m['kind'], 'number' => $m['number'], 'active' => (bool) $m['active'], 'readings' => array_slice(array_reverse($list), 0, 24)];
     }
@@ -253,7 +254,7 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
                     $out[] = ['readings' => array_slice($m['readings'], 0, 2)] + $m;
                 }
             }
-            send(200, ['meters' => $out]);
+            send(200, ['meters' => $out, 'progress' => monthProgress()]);
 
         case 'POST admin/readings':
             $admin = requireAdmin();
@@ -272,7 +273,11 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
         case 'POST admin/readings/#/remove':
             $admin = requireAdmin();
             $r = q('SELECT r.*, m.unit, m.kind FROM readings r JOIN meters m ON m.id = r.meter_id WHERE r.id = ?', [$id])->fetch() ?: throw new Fail(404, 'That reading was not found.');
+            $photo = q('SELECT file FROM reading_photos WHERE reading_id = ?', [$id])->fetchColumn();
             q('DELETE FROM readings WHERE id = ?', [$id]);
+            if ($photo) {
+                @unlink(filesDir() . "/$photo");
+            }
             audit((int) $admin['id'], 'reading_removed', null, "unit {$r['unit']} {$r['kind']} {$r['value']} on {$r['read_on']}");
             send(200, ['ok' => true]);
     }

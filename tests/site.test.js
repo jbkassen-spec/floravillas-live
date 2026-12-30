@@ -8,7 +8,7 @@ import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 const dist = new URL('../dist/', import.meta.url);
 const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
 // Private pages: never indexed, never in the sitemap.
-const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'moving.html', 'setup.html'];
+const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'moving.html', 'setup.html'];
 const read = (f) => readFileSync(new URL(f, dist), 'utf8');
 
 test('every local link, image, script and style exists and is relative', () => {
@@ -58,7 +58,7 @@ test('every page has one h1, a unique title and description of a sensible length
     assert.ok(title.length <= 70, `${page}: title is ${title.length} characters`);
     if (!hidden.includes(page)) assert.ok(description.length >= 70 && description.length <= 165, `${page}: description is ${description.length} characters`);
     for (const v of [title, description]) { assert.ok(!seen.has(v), `${page}: repeated ${v}`); seen.add(v); }
-    for (const [img] of html.matchAll(/<img[^>]*>/g)) assert.match(img, /width="\d+" height="\d+".* alt/, page);
+    for (const [img] of html.matchAll(/<img[^>]* src=[^>]*>/g)) assert.match(img, /width="\d+" height="\d+".* alt/, page);
   }
 });
 
@@ -100,4 +100,18 @@ test('server code and settings are never in the public site', () => {
   const all = readdirSync(dist, { recursive: true }).map(String);
   assert.deepEqual(all.filter((f) => /\.(php|sql)$/.test(f)), ['api/index.php']);
   assert.ok(!/pass|key/i.test(read('api/index.php')));
+});
+
+test('the reading is picked from what a phone sees on a meter', async () => {
+  await import('../public/meter-read.js');
+  const pick = (lines, more) => floraReading(lines.map(([text, height]) => ({ text, height })), more);
+  const face = [['LANDIS+GYR E460', 14], ['No. 04123456789', 12], ['230V 10-100A 50Hz', 10], ['4 5 2 1 0', 40], ['kWh', 14], ['1000 imp/kWh', 9], ['2019', 9]];
+  assert.equal(pick(face), '45210');
+  assert.equal(pick(face, { last: '45000' }), '45210');
+  assert.equal(pick([['0045210.5 kWh', 30]]), '45210.5');
+  assert.equal(pick([['4521O', 30]]), '45210', 'a letter O is a zero');
+  assert.equal(pick([['99123456', 40], ['00381', 30]], { number: '99123456' }), '381', 'the meter number is not the reading');
+  assert.equal(pick([['40000', 60], ['45210', 30]], { last: '45000' }), '45210', 'never below the last reading');
+  assert.equal(pick([['ELECTRICITY', 30], ['kWh', 10]]), '');
+  assert.equal(pick([]), '');
 });

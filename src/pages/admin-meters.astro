@@ -8,7 +8,8 @@ import AdminHead from '../components/AdminHead.astro';
     <div id="page" hidden>
       <AdminHead here="admin-meters.html" title="Meters" />
       <div class="tools">
-        <button class="button" type="button" id="readings-open">Add readings</button>
+        <a class="button" href="admin-scan.html">Read with a photo</a>
+        <button class="button quiet" type="button" id="readings-open">Add readings</button>
         <label for="find">Find a unit</label>
         <input id="find" type="search" autocomplete="off" />
       </div>
@@ -27,6 +28,7 @@ import AdminHead from '../components/AdminHead.astro';
         <div class="message" role="status"></div>
       </form>
       <p class="message" id="page-message" role="status"></p>
+      <section id="progress" class="notice" hidden aria-label="This month"></section>
       <ul id="meter-list" class="people"></ul>
     </div>
   </section>

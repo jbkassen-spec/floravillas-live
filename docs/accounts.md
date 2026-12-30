@@ -28,6 +28,8 @@ On the Meters page, choose electricity or water and the date, then paste unit nu
 - A reading must fit between the earlier and later ones. Remove a wrong last reading and add it again.
 - A new household sees readings from the last one before they arrived. They never see the earlier household's use.
 
+Readings can also be taken with a photo. See `docs/android.md`.
+
 ## Moves
 
 Residents use the moving form to move in, move out or move furniture. It follows the body corporate's movement control form.
@@ -48,7 +50,7 @@ The app updates its own tables after a deploy. Every statement in `server/schema
 |---|---|
 | `public_html` | The website. `api/index.php` only starts the code below. |
 | `floravillas-app` | The accounts code. Each deploy replaces it. |
-| `floravillas-private` | `config.php` with the database password, which you create by hand, and `files` with the PDF bills. A deploy never touches it. |
+| `floravillas-private` | `config.php` with the database password, which you create by hand, and `files` with the PDF bills and meter photos. A deploy never touches it. |
 
 ## Opening accounts, once
 
