@@ -21,15 +21,22 @@ jobs:
           git add -A dist
           git diff --cached --stat --exit-code || { echo "Run npm run build and commit dist/."; exit 1; }
   accounts:
+    # Afrihost may run either database, so test both.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { database: "mysql:8.4", ping: mysqladmin }
+          - { database: "mariadb:10.11", ping: mariadb-admin }
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.4
+        image: ${{ matrix.database }}
         env:
           MYSQL_DATABASE: fv_test
           MYSQL_ROOT_PASSWORD: throwaway
         ports: ["3306:3306"]
-        options: --health-cmd "mysqladmin ping -pthrowaway" --health-interval 5s --health-retries 20
+        options: --health-cmd "${{ matrix.ping }} ping -h 127.0.0.1 -uroot -pthrowaway" --health-interval 5s --health-retries 20
     env:
       FV_TEST_DB_HOST: 127.0.0.1
       FV_TEST_DB_NAME: fv_test
