@@ -115,3 +115,19 @@ test('the reading is picked from what a phone sees on a meter', async () => {
   assert.equal(pick([['ELECTRICITY', 30], ['kWh', 10]]), '');
   assert.equal(pick([]), '');
 });
+
+test('the site opens in light mode, whatever the phone or computer is set to', () => {
+  assert.ok(!/prefers-color-scheme/.test(read('style.css') + read('site.js') + read('index.html')));
+  assert.match(read('style.css'), /:root \{\s+color-scheme: light;/);
+});
+
+test('signed-in pages have their own menu and a way to sign out, and public pages have neither', () => {
+  const header = (page) => read(page).split('<main')[0];
+  for (const page of pages) {
+    const portal = read(page).match(/<body data-portal="(\w+)"/)?.[1];
+    const expected = page.startsWith('admin') ? 'staff' : ['account.html', 'moving.html'].includes(page) ? 'resident' : undefined;
+    assert.equal(portal, expected, page);
+    assert.equal(header(page).includes('data-sign-out'), Boolean(expected), page);
+  }
+  assert.ok(header('admin.html').includes('admin-overview.html') && header('moving.html').includes('account.html#bills-title'));
+});

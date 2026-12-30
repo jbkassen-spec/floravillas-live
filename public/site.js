@@ -1,10 +1,9 @@
 {
   const root = document.documentElement;
 
-  // Light or dark: follow the device until the visitor chooses.
+  // Light, until the visitor chooses dark.
   document.getElementById('theme').addEventListener('click', () => {
-    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    const next = dark ? 'light' : 'dark';
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
     const apply = () => { root.dataset.theme = next; };
     if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
     else apply();
@@ -27,10 +26,10 @@
   document.getElementById('menu-open').addEventListener('click', () => menu.showModal());
   document.getElementById('menu-close').addEventListener('click', () => menu.close());
   for (const a of menu.querySelectorAll('a')) a.addEventListener('click', () => menu.close());
-  matchMedia('(min-width: 901px)').addEventListener('change', (e) => { if (e.matches) menu.close(); });
+  matchMedia('(min-width: 1001px)').addEventListener('change', (e) => { if (e.matches) menu.close(); });
 
   // On the home page, underline the section being read.
-  const spots = [...document.querySelectorAll('nav a[href*="#"]')].map((a) => [a, document.getElementById(a.hash.slice(1))]).filter(([, el]) => el);
+  const spots = [...document.querySelectorAll('nav a[href^="./#"]')].map((a) => [a, document.getElementById(a.hash.slice(1))]).filter(([, el]) => el);
   if (spots.length) {
     const watch = new IntersectionObserver((entries) => {
       for (const e of entries) for (const [a, el] of spots) if (el === e.target) {

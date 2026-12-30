@@ -1,12 +1,11 @@
 ---
 import Page from '../layouts/Page.astro';
-import AdminHead from '../components/AdminHead.astro';
 ---
-<Page title="Meters, Flora Villas admin" description="Admin page for meter readings at Flora Villas." noindex>
-  <section class="wrap block first account" id="admin-meters">
+<Page cover="b01" portal="staff" title="Meters, Flora Villas admin" description="Admin page for meter readings at Flora Villas." noindex>
+  <section class="wrap block first sheet account" id="admin-meters">
     <p class="muted" id="loading">Loading meters.</p>
     <div id="page" hidden>
-      <AdminHead here="admin-meters.html" title="Meters" />
+      <h1>Meters</h1>
       <div class="tools">
         <a class="button reads" href="admin-scan.html">Read with a photo</a>
         <button class="button quiet edit" type="button" id="readings-open">Add readings</button>

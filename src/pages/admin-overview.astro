@@ -1,13 +1,13 @@
 ---
 import Page from '../layouts/Page.astro';
-import AdminHead from '../components/AdminHead.astro';
 ---
-<Page title="Overview, Flora Villas admin" description="Overview of portfolios and finances at Flora Villas." noindex>
-  <section class="wrap block first account" id="admin-overview">
+<Page cover="b01" portal="staff" title="Overview, Flora Villas admin" description="Overview of portfolios and finances at Flora Villas." noindex>
+  <section class="wrap block first sheet account" id="admin-overview">
     <p class="muted" id="loading">Loading the overview.</p>
     <div id="page" hidden>
-      <AdminHead here="admin-overview.html" title="Overview" />
+      <h1>Overview</h1>
       <dl id="figures" class="figures"></dl>
+      <div id="report-ready" class="notice across" hidden><p></p><a class="button" href="admin-report.html">Open the report</a></div>
       <section class="part"><h2>Bills by month</h2><div id="months"></div></section>
       <section class="part">
         <div class="tools"><h2>Portfolios</h2><label for="find">Find</label><input id="find" type="search" placeholder="Unit or name" autocomplete="off" /></div>

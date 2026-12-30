@@ -50,7 +50,7 @@
   /** Where each kind of login starts. */
   const homes = { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'] };
   /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
-  const staff = document.querySelector('.subnav') ? api('me').then(({ user }) => { document.body.dataset.role = user.role; }) : null;
+  const staff = document.body.dataset.portal === 'staff' ? api('me').then(({ user }) => { document.body.dataset.role = user.role; return user; }) : null;
   staff?.catch(() => {}); // each page reports the problem itself
   const same = (f) => { if (f.password !== f.again) throw new Error('The two new passwords are not the same.'); };
   const toSignIn = () => location.replace('sign-in.html');
@@ -104,11 +104,14 @@
     $('home').hidden = user.must_change;
     if (user.must_change) return $('new1').focus();
     $('hello').textContent = `Hello, ${user.first_name}`;
+    $('hello-unit').textContent = user.unit ? `Unit ${user.unit}` : '';
     const [href, label] = homes[user.role] || [];
     $('to-admin').hidden = !href;
     if (href) Object.assign($('to-admin').firstElementChild, { href, textContent: label });
-    api('bills').then(showBills, (err) => { $('owed').textContent = err.message; });
-    api('meters').then(showMeters, (err) => { $('meters').textContent = err.message; });
+    Promise.all([
+      api('bills').then(showBills).catch((err) => { $('owe').textContent = err.message; }),
+      api('meters').then((data) => { showMeters(data); showUsage(data); }).catch((err) => { $('meters').textContent = err.message; }),
+    ]).then(() => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }); // the menu links to parts of this page
     $('confirm').hidden = user.details_confirmed;
     const rows = [
       ['Name', `${user.first_name} ${user.last_name}`], ['Unit', user.unit], ['You are the', user.relation],
@@ -117,15 +120,33 @@
     $('details').replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
   };
   const showBills = ({ bills }) => {
-    const open = bills.filter((b) => !b.paid);
-    $('owed').textContent = !bills.length ? 'You have no bills here yet.' : open.length ? `Unpaid: ${rand(open.reduce((sum, b) => sum + b.cents, 0))}` : 'Everything is paid. Thank you.';
-    $('owed').className = bills.length ? 'price' : '';
+    const open = bills.filter((b) => !b.paid).sort((a, b) => a.due_on.localeCompare(b.due_on));
+    const [first] = open;
+    $('owe').replaceChildren(...(first ? [
+      el('p', { textContent: 'You owe' }),
+      el('p', { className: 'sum', textContent: rand(open.reduce((sum, b) => sum + b.cents, 0)) }),
+      el('p', { textContent: open.length > 1 ? `${open.length} unpaid bills. The oldest ${first.due_on < today() ? 'was' : 'is'} due ${longDate(first.due_on)}.` : `${first.title} for ${monthName(first.period)}. ${billState(first)}.` }),
+      ...(first.has_file ? [el('a', { className: 'button', href: `api/bills/${first.id}/file`, textContent: open.length > 1 ? 'Open the oldest statement' : 'Open the statement' })] : []),
+    ] : [el('p', { className: 'sum', textContent: bills.length ? 'All paid' : 'No bills yet' }), el('p', { textContent: bills.length ? 'Thank you. You owe nothing.' : 'Your bills will show here.' })]));
+    $('no-bills').hidden = bills.length > 0;
     $('bills-note').hidden = !open.length;
     $('bills').hidden = !bills.length;
     $('bills').replaceChildren(...bills.map((b) => el('li', {},
       el('div', {}, el('h3', { textContent: b.title }), el('p', { className: 'muted', textContent: monthName(b.period) })),
       el('div', {}, el('p', { textContent: rand(b.cents) }), el('p', { className: 'muted', textContent: billState(b) })),
       el('div', { className: 'row-actions' }, b.has_file ? el('a', { href: `api/bills/${b.id}/file`, textContent: 'Download PDF' }) : null))));
+  };
+  /** The latest use of each meter, with the photo that proves it. */
+  const showUsage = ({ meters }) => {
+    const known = meters.filter((m) => m.active && m.readings.length);
+    $('usage').hidden = !known.length;
+    $('usage').replaceChildren(...known.map((m) => {
+      const [last] = m.readings;
+      return el('div', { className: 'use' }, last.photo ? el('img', { src: `api/photos/${last.id}`, alt: '', loading: 'lazy' }) : null,
+        el('div', {}, el('h2', { textContent: m.kind === 'water' ? 'Water' : 'Electricity' }),
+          el('p', { textContent: last.used === null ? `${plain(last.value)} ${units[m.kind]} on the meter` : `${plain(last.used)} ${units[m.kind]} used` }),
+          el('p', { className: 'muted', textContent: `Read on ${longDate(last.read_on)}` })));
+    }));
   };
   const roleNames = { shareholder: 'shareholder', admin: 'admin or trustee', reader: 'meter reader' };
   const showMeters = ({ meters }) => {
@@ -610,15 +631,23 @@
       const shown = units.filter((u) => (!$('owing').checked || u.unpaid) && (!find || u.unit.toLowerCase() === find || u.people.some((p) => p.name.toLowerCase().includes(find))));
       $('unit-list').replaceChildren(...shown.map((u) => el('li', {},
         el('div', {}, el('h3', {}, el('a', { href: `admin-unit.html?unit=${encodeURIComponent(u.unit)}`, textContent: `Unit ${u.unit}` })), el('p', { className: 'muted', textContent: nameList(u.people) })),
-        el('div', { className: 'amount' }, el('p', { textContent: u.unpaid ? rand(u.unpaid) : 'Nothing owed' }), u.overdue ? el('p', { className: 'muted', textContent: `${rand(u.overdue)} overdue` }) : null))));
+        el('div', { className: 'amount' }, el('p', { textContent: u.unpaid ? rand(u.unpaid) : 'Nothing owed' }), u.overdue ? el('p', { className: 'late', textContent: `${rand(u.overdue)} overdue` }) : null))));
       if (!shown.length) $('unit-list').append(el('li', { textContent: units.length ? 'No unit matches.' : 'Add residents to see their portfolios here.' }));
     };
     const load = async () => {
-      const data = await api('admin/overview');
+      const [user, data, report] = await Promise.all([staff, api('admin/overview'), api('admin/report')]);
+      const hour = new Date(Date.now() + 2 * 3600e3).getUTCHours(); // South African time
+      document.querySelector('#page h1').textContent = `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${user.first_name}`;
+      const month = monthName(report.month);
+      const left = report.rows.filter((r) => r.electricity.current === null).map((r) => r.unit);
+      const read = report.rows.length - left.length;
       ({ units } = data);
       $('loading').hidden = true;
       $('page').hidden = false;
-      $('figures').replaceChildren(...[['Unpaid', rand(data.unpaid)], ['Overdue', rand(data.overdue)], ['Units on the system', `${data.with_people} of ${data.units_total}`]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+      $('figures').replaceChildren(...[['Unpaid', rand(data.unpaid)], ['Overdue', rand(data.overdue)], [`Electricity read, ${month.split(' ')[0]}`, `${read} of ${data.units_total}`], ['Units on the system', `${data.with_people} of ${data.units_total}`]].map(([k, v]) => el('div', { className: k === 'Overdue' && data.overdue ? 'late' : '' }, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+      $('report-ready').hidden = !read;
+      $('report-ready').firstElementChild.replaceChildren(el('strong', { textContent: left.length ? `The meter report for ${month} is not complete.` : `The meter report for ${month} is ready.` }),
+        left.length ? ` Electricity still to read: ${left.slice(0, 12).join(', ')}${left.length > 12 ? ` and ${left.length - 12} more` : ''}.` : '');
       $('months').replaceChildren(data.months.length ? table(['Month', 'Billed', 'Paid', 'Unpaid'], data.months.map((m) => [monthName(m.period), rand(m.billed), rand(m.paid), rand(m.billed - m.paid)])) : el('p', { textContent: 'No bills have been sent yet.' }));
       list();
     };

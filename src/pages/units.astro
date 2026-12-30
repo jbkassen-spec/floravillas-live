@@ -6,8 +6,8 @@ import { inOrder } from '../data/format.js';
 import { site } from '../data/site.js';
 const all = inOrder(units);
 ---
-<Page title="Apartments for sale at Flora Villas, Roodepoort" crumbs={[['Units for sale', 'units.html']]} description="Every apartment advertised for sale at Flora Villas in Florida, Roodepoort, with prices, sizes, levies and photos.">
-  <section class="wrap block first">
+<Page cover="b16" title="Apartments for sale at Flora Villas, Roodepoort" crumbs={[['Units for sale', 'units.html']]} description="Every apartment advertised for sale at Flora Villas in Florida, Roodepoort, with prices, sizes, levies and photos.">
+  <section class="wrap block first sheet">
     <h1>Units for sale at Flora Villas</h1>
     <p class="lead">Every unit has two bedrooms and one bathroom. Open one for photos, monthly costs and the selling agency.</p>
     <ul class="units">{all.map((unit) => <UnitRow {unit} />)}</ul>
