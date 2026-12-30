@@ -1,0 +1,59 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page title="Moving, Flora Villas" description="Movement control form for Flora Villas residents." noindex>
+  <section class="wrap block first account" id="moving">
+    <p class="muted" id="loading">Loading the form.</p>
+    <div id="page" hidden>
+      <p><a href="account.html">My account</a></p>
+      <h1>Moving in, out or moving furniture</h1>
+      <p class="lead">No truck may enter or leave without this form. Send it at least 48 hours before the move.</p>
+      <section id="my-moves" class="part" hidden><h2>Your moves</h2><p class="message" id="page-message" role="status"></p><ul class="people"></ul></section>
+      <div class="detail">
+        <form id="move" class="form" novalidate>
+          <label for="v-kind">What are you doing?</label>
+          <select id="v-kind" name="kind"><option value="in">Moving in</option><option value="out">Moving out</option><option value="furniture">Moving furniture only</option></select>
+          <div class="fields">
+            <div><label for="v-on">Date</label><input id="v-on" name="move_on" type="date" required /></div>
+            <div><label for="v-start">Start time</label><input id="v-start" name="start_at" type="time" min="08:00" max="17:59" value="08:00" required /></div>
+            <div><label for="v-phone">Your phone number</label><input id="v-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" required /></div>
+            <div><label for="v-email">Your email, if any</label><input id="v-email" name="email" type="email" autocomplete="email" maxlength="190" /></div>
+            <div><label for="v-owner">Name of the unit’s owner</label><input id="v-owner" name="owner_name" maxlength="160" required /></div>
+            <div><label for="v-owner-phone">Owner’s phone number</label><input id="v-owner-phone" name="owner_phone" type="tel" maxlength="30" required /></div>
+          </div>
+          <label for="v-vehicle">Truck registration, if you know it</label>
+          <input id="v-vehicle" name="vehicle" maxlength="20" autocapitalize="characters" />
+          <details class="more"><summary><h3>Letting agent</h3></summary>
+            <div class="fields">
+              <div><label for="v-agency">Agency</label><input id="v-agency" name="agency" maxlength="120" /></div>
+              <div><label for="v-agent">Agent’s name</label><input id="v-agent" name="agent_name" maxlength="160" /></div>
+              <div><label for="v-agent-phone">Agent’s phone number</label><input id="v-agent-phone" name="agent_phone" type="tel" maxlength="30" /></div>
+            </div>
+          </details>
+          <label for="v-keys">What happens to the remotes and keys?</label>
+          <textarea id="v-keys" name="key_note" rows="3" maxlength="500"></textarea>
+          <label for="v-intercom">Have you registered on the Comb intercom app?</label>
+          <select id="v-intercom" name="intercom" required><option value="">Choose</option><option value="yes">Yes</option><option value="no">Not yet</option></select>
+          <label class="tick"><input type="checkbox" id="v-vehicle-ok" /> The vehicle weighs 4 tons or less when fully loaded and is no higher than 3 metres</label>
+          <label class="tick"><input type="checkbox" id="v-rules-ok" /> I have received and read the body corporate rules</label>
+          <label for="v-sign">Type your full name to sign</label>
+          <input id="v-sign" name="signed_name" autocomplete="name" maxlength="160" required />
+          <button class="button" type="submit">Send the form</button>
+          <p class="message" role="status"></p>
+        </form>
+        <div>
+          <h2>Before you book a truck</h2>
+          <dl>
+            <div><dt>Notice</dt><dd>At least 48 hours</dd></div>
+            <div><dt>Hours</dt><dd>8am to 6pm</dd></div>
+            <div><dt>Weight</dt><dd>At most 4 tons, fully loaded</dd></div>
+            <div><dt>Height</dt><dd>At most 3 metres</dd></div>
+          </dl>
+          <p class="note">Heavier trucks damage the paving and the cables below it, and struggle to turn. The owner pays for any damage a truck causes.</p>
+          <p class="note">Wait for approval before the truck arrives. The answer shows on this page.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

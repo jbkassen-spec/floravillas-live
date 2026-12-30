@@ -106,3 +106,33 @@ CREATE TABLE IF NOT EXISTS readings (
   UNIQUE KEY one_per_day (meter_id, read_on),
   FOREIGN KEY (meter_id) REFERENCES meters(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The body corporate's movement control form.
+CREATE TABLE IF NOT EXISTS moves (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  unit VARCHAR(5) NOT NULL,
+  kind ENUM('in','out','furniture') NOT NULL,
+  move_on DATE NOT NULL,
+  start_at CHAR(5) NOT NULL,
+  phone VARCHAR(30) NOT NULL,
+  email VARCHAR(190) NULL,
+  vehicle VARCHAR(20) NULL,
+  relation VARCHAR(10) NOT NULL,
+  owner_name VARCHAR(160) NOT NULL,
+  owner_phone VARCHAR(30) NOT NULL,
+  agency VARCHAR(120) NULL,
+  agent_name VARCHAR(160) NULL,
+  agent_phone VARCHAR(30) NULL,
+  key_note VARCHAR(500) NULL,
+  intercom TINYINT(1) NOT NULL,
+  signed_name VARCHAR(160) NOT NULL,
+  status ENUM('waiting','approved','declined','cancelled') NOT NULL DEFAULT 'waiting',
+  owner_agreed TINYINT(1) NOT NULL DEFAULT 0,
+  office_note VARCHAR(500) NULL,
+  decided_by INT UNSIGNED NULL,
+  decided_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  INDEX (move_on),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

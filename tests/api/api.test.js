@@ -224,6 +224,50 @@ test('a replaced meter starts fresh, and the old one is not shown to later house
   assert.deepEqual((await anna.v.call('meters')).body.meters.map((m) => m.number), ['E2']);
 });
 
+/** A date and time in South Africa, some hours from now. */
+const ahead = (hours) => { const d = new Date(Date.now() + (hours + 2) * 3600e3).toISOString(); return { move_on: d.slice(0, 10), start_at: d.slice(11, 16) }; };
+const later = { move_on: ahead(24 * 6).move_on, start_at: '09:00' };
+const form = { kind: 'out', ...later, phone: '082 000 0000', owner_name: 'Anna Owner', owner_phone: '083 000 0000', intercom: 'yes', vehicle_ok: true, rules_ok: true, signed_name: 'Anna Owner' };
+
+test('the moving form enforces the body corporate rules', async () => {
+  for (const [change, reason] of [
+    [{ start_at: '07:59' }, /between 8am and 6pm/], [{ start_at: '18:00' }, /between 8am and 6pm/], [{ start_at: '9' }, /not valid/],
+    [{ move_on: ahead(24).move_on, start_at: '08:00' }, /48 hours/], [{ move_on: '2020-01-01' }, /48 hours/], [{ move_on: '2099-01-01' }, /within the next year/],
+    [{ vehicle_ok: false }, /weight and height/], [{ rules_ok: 'yes' }, /read the body corporate rules/], [{ signed_name: ' ' }, /full name is missing/],
+    [{ owner_phone: '' }, /owner is missing/], [{ intercom: '' }, /Intercom app/], [{ kind: 'party' }, /Kind of move/],
+  ]) {
+    const r = await anna.v.call('moves', { ...form, ...change });
+    assert.equal(r.status, 422, JSON.stringify(change));
+    assert.match(r.body.error, reason);
+  }
+  assert.equal((await fresh().call('moves', form)).status, 401);
+});
+
+test('a move is sent once, for the sender\'s own unit, and only they and admins see it', async () => {
+  const both = await Promise.all([1, 2, 3].map(() => anna.v.call('moves', { ...form, unit: '130', relation: 'tenant', status: 'approved' })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409, 409], 'three quick taps send one form');
+  const [mine] = (await anna.v.call('moves')).body.moves;
+  assert.deepEqual([mine.unit, mine.relation, mine.status], ['201', 'owner', 'waiting']);
+  assert.deepEqual((await ben.v.call('moves')).body.moves, []);
+  assert.equal((await ben.v.call(`moves/${mine.id}/cancel`, {})).status, 404);
+  assert.equal((await ben.v.call('admin/moves')).status, 403);
+  assert.equal((await anna.v.call(`admin/moves/${mine.id}/decide`, { approve: true })).status, 403, 'nobody approves their own move');
+});
+
+test('admins approve or decline, and a tenant needs the owner\'s agreement', async () => {
+  const [a] = (await anna.v.call('moves')).body.moves;
+  assert.equal((await admin.call(`admin/moves/${a.id}/decide`, { approve: false })).status, 422, 'declining needs a reason');
+  assert.equal((await admin.call(`admin/moves/${a.id}/decide`, { approve: true })).status, 200);
+  assert.equal((await anna.v.call('moves')).body.moves[0].status, 'approved');
+  await anna.v.call(`moves/${a.id}/cancel`, {});
+  assert.equal((await admin.call(`admin/moves/${a.id}/decide`, { approve: true })).status, 409, 'a cancelled move stays cancelled');
+  const { id } = (await ben.v.call('moves', { ...form, kind: 'in', signed_name: 'Ben Tenant' })).body;
+  assert.match((await admin.call(`admin/moves/${id}/decide`, { approve: true })).body.error, /owner has agreed/);
+  assert.equal((await admin.call(`admin/moves/${id}/decide`, { approve: true, owner_agreed: true })).status, 200);
+  await admin.call(`admin/moves/${id}/decide`, { approve: false, note: 'The gate is closed that day' });
+  assert.deepEqual((await ben.v.call('moves')).body.moves.map((m) => [m.status, m.office_note]), [['declined', 'The gate is closed that day']]);
+});
+
 test('guessing is blocked, even with many tries at once', async () => {
   const r = await resident({ first_name: 'Guess', last_name: 'Target', unit: '99' });
   const tries = await Promise.all(Array.from({ length: 20 }, () => fresh().call('login', { login: r.login, password: 'wrong password' })));

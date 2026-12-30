@@ -10,6 +10,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
 require __DIR__ . '/money.php';
+require __DIR__ . '/moves.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -372,6 +373,7 @@ if ($method === 'POST') {
 }
 
 moneyRoutes($route, $id, $in, $raw);
+moveRoutes($route, $id, $in);
 
 switch ($route) {
     case 'POST setup':

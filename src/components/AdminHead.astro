@@ -1,6 +1,6 @@
 ---
 const { here, title } = Astro.props;
-const pages = [['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters'], ['account.html', 'My account']];
+const pages = [['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters'], ['admin-moves.html', 'Moves'], ['account.html', 'My account']];
 ---
 <div class="head"><h1>{title}</h1><button class="button quiet" type="button" data-sign-out>Sign out</button></div>
 <nav class="subnav" aria-label="Admin">{pages.map(([href, label]) => <a {href} aria-current={href === here ? 'page' : undefined}>{label}</a>)}</nav>

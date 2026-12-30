@@ -28,6 +28,16 @@ On the Meters page, choose electricity or water and the date, then paste unit nu
 - A reading must fit between the earlier and later ones. Remove a wrong last reading and add it again.
 - A new household sees readings from the last one before they arrived. They never see the earlier household's use.
 
+## Moves
+
+Residents use the moving form to move in, move out or move furniture. It follows the body corporate's movement control form.
+
+- The form needs 48 hours' notice, a start time between 8am and 6pm, and confirmation of the 4 ton and 3 metre limits and the rules.
+- The unit, and whether someone is an owner or a tenant, come from the office's records.
+- An admin approves or declines on the Moves page. For a tenant, the admin first confirms that the owner agrees.
+- Print for the gate makes a list of approved moves, with space for the truck registration and the guard's signature.
+- The site does not email Trafalgar or the security guard. Until they agree to work from this page, keep sending them the form as before.
+
 ## Updating the database
 
 The app updates its own tables after a deploy. Every statement in `server/schema.sql` must be safe to run again.
