@@ -69,8 +69,10 @@ function moveRoutes(string $route, int $id, array $in): void
                 throw new Fail(422, 'Confirm that you have read the body corporate rules.');
             }
             // Lock the person, so that two quick taps cannot send the same form twice.
-            db()->beginTransaction();
-            q('SELECT id FROM users WHERE id = ? FOR UPDATE', [$u['id']])->fetch();
+            begin();
+            if (!onFile()) {
+                q('SELECT id FROM users WHERE id = ? FOR UPDATE', [$u['id']])->fetch();
+            }
             $open = q("SELECT kind, move_on FROM moves WHERE user_id = ? AND status IN ('waiting','approved') AND move_on >= ?", [$u['id'], gmdate('Y-m-d')])->fetchAll();
             foreach ($open as $m) {
                 if ($m['kind'] === $kind && $m['move_on'] === $day) {
@@ -83,7 +85,7 @@ function moveRoutes(string $route, int $id, array $in): void
             q('INSERT INTO moves (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(',', array_fill(0, count($row), '?')) . ')', array_values($row));
             $new = (int) db()->lastInsertId();
             audit((int) $u['id'], 'move_sent', (int) $u['id'], "move $new, $kind on $day");
-            db()->commit();
+            commit();
             send(200, ['id' => $new]);
 
         case 'POST moves/#/cancel':

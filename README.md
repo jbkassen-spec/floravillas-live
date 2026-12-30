@@ -1,6 +1,6 @@
 # Flora Villas website
 
-Public site for the Flora Villas complex, 1 Hull Street, Florida, Roodepoort. Built with Astro into plain HTML, CSS and images, so the host does not need Node. Resident accounts use a small PHP and MySQL service in `server/`; see `docs/accounts.md`.
+Public site for the Flora Villas complex, 1 Hull Street, Florida, Roodepoort. Built with Astro into plain HTML, CSS and images, so the host does not need Node. Resident accounts use a small PHP service in `server/`, with the data in one private SQLite file; see `docs/accounts.md`.
 
 ```sh
 npm ci

@@ -73,7 +73,7 @@ function photoRoutes(string $route, int $id, array $in): void
             $bytes = photo($in['photo'] ?? null);
             $name = bin2hex(random_bytes(16)) . '.jpg';
             $file = filesDir() . "/$name";
-            db()->beginTransaction();
+            begin();
             try {
                 $reading = saveReading($in, $kind, gmdate('Y-m-d', min($taken, time()) + 2 * 3600), ($in['new_meters'] ?? null) === true, (int) $admin['id']);
                 $owners = array_values(array_filter(peopleOf($unit), fn ($p) => $p['relation'] === 'owner'));
@@ -82,9 +82,9 @@ function photoRoutes(string $route, int $id, array $in): void
                     throw new RuntimeException('Could not save a meter photo');
                 }
                 audit((int) $admin['id'], 'reading_photo', $owners[0]['id'] ?? null, "reading $reading, unit $unit, $kind");
-                db()->commit();
+                commit();
             } catch (Throwable $e) {
-                db()->rollBack();
+                rollBack();
                 @unlink($file);
                 throw $e;
             }
