@@ -1,0 +1,56 @@
+-- Flora Villas accounts. Safe to run more than once. All times are UTC.
+CREATE TABLE IF NOT EXISTS users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  login VARCHAR(60) NOT NULL UNIQUE,
+  first_name VARCHAR(80) NOT NULL,
+  last_name VARCHAR(80) NOT NULL,
+  email VARCHAR(190) NULL UNIQUE,
+  phone VARCHAR(30) NULL,
+  role ENUM('resident','shareholder','admin') NOT NULL DEFAULT 'resident',
+  unit VARCHAR(5) NULL,
+  relation ENUM('owner','tenant') NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  must_change TINYINT(1) NOT NULL DEFAULT 1,
+  temp_expires DATETIME NULL,
+  details_confirmed_at DATETIME NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  last_login_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  INDEX (unit)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  expires_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  login VARCHAR(190) NOT NULL,
+  ip VARCHAR(45) NOT NULL,
+  at DATETIME NOT NULL,
+  INDEX (login, at),
+  INDEX (ip, at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS corrections (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  note VARCHAR(1000) NOT NULL,
+  created_at DATETIME NOT NULL,
+  done_at DATETIME NULL,
+  done_by INT UNSIGNED NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  actor_id INT UNSIGNED NULL,
+  action VARCHAR(40) NOT NULL,
+  target_id INT UNSIGNED NULL,
+  detail VARCHAR(255) NOT NULL DEFAULT '',
+  at DATETIME NOT NULL,
+  INDEX (at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

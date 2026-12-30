@@ -5,3 +5,6 @@ deployment:
 # Clear unit pages first, so that a unit taken off the site does not stay online.
     - /bin/rm -f $DEPLOYPATH/unit-*.html $DEPLOYPATH/*-unit.html
     - /bin/cp -R dist/. $DEPLOYPATH/
+# The accounts code goes next to public_html, never inside it.
+    - /bin/mkdir -p $HOME/floravillas-app
+    - /bin/cp -R server/. $HOME/floravillas-app/

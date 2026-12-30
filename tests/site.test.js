@@ -7,6 +7,8 @@ import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 
 const dist = new URL('../dist/', import.meta.url);
 const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
+// Private pages: never indexed, never in the sitemap.
+const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'setup.html'];
 const read = (f) => readFileSync(new URL(f, dist), 'utf8');
 
 test('every local link, image, script and style exists and is relative', () => {
@@ -31,9 +33,11 @@ test('every unit has a page with its price and advert, and is on the units page'
 });
 
 test('the sign-in page is hidden from search engines and only linked from the footer', () => {
+  for (const page of hidden) assert.match(read(page), /<meta name="robots" content="noindex"/, page);
+  for (const name of ['account', 'admin', 'setup']) assert.ok(!read('sitemap.xml').includes(name) && !read('index.html').includes(`${name}.html`), name);
   assert.ok(!read('sitemap.xml').includes('sign-in') && !read('sitemap.html').split('<footer')[0].includes('sign-in'));
   assert.match(read('sign-in.html'), /<meta name="robots" content="noindex"/);
-  for (const page of pages) assert.equal(read(page).split('<footer')[0].includes('sign-in.html'), false, page);
+  for (const page of pages.filter((p) => !hidden.includes(p))) assert.equal(read(page).split('<footer')[0].includes('sign-in.html'), false, page);
 });
 
 test('prices are formatted, and units under offer sort last and never set the lowest price', () => {
@@ -49,9 +53,10 @@ test('every page has one h1, a unique title and description of a sensible length
     const html = read(page);
     const title = html.match(/<title>(.*?)<\/title>/)[1];
     const description = html.match(/<meta name="description" content="(.*?)"/)[1];
-    assert.equal((html.match(/<h1/g) || []).length, 1, page);
+    // The account page has two views, each with its own heading; only one shows at a time.
+    assert.equal((html.match(/<h1/g) || []).length, page === 'account.html' ? 2 : 1, page);
     assert.ok(title.length <= 70, `${page}: title is ${title.length} characters`);
-    if (page !== '404.html' && page !== 'sign-in.html') assert.ok(description.length >= 70 && description.length <= 165, `${page}: description is ${description.length} characters`);
+    if (!hidden.includes(page)) assert.ok(description.length >= 70 && description.length <= 165, `${page}: description is ${description.length} characters`);
     for (const v of [title, description]) { assert.ok(!seen.has(v), `${page}: repeated ${v}`); seen.add(v); }
     for (const [img] of html.matchAll(/<img[^>]*>/g)) assert.match(img, /width="\d+" height="\d+".* alt/, page);
   }
@@ -63,7 +68,7 @@ test('Google Maps is never in the page before consent', () => {
 
 test('the site has canonicals, structured data, and a complete sitemap', () => {
   const xml = read('sitemap.xml');
-  for (const page of pages.filter((p) => !['404.html', 'sign-in.html', 'sitemap.html'].includes(p))) {
+  for (const page of pages.filter((p) => !hidden.includes(p) && p !== 'sitemap.html')) {
     const html = read(page);
     const canonical = html.match(/rel="canonical" href="([^"]+)"/)[1];
     assert.ok(xml.includes(`<loc>${canonical}</loc>`), page);
@@ -89,4 +94,10 @@ test('unit slugs match the pattern the deploy step cleans up', () => {
 
 test('the server is told to use index.html as the home page', () => {
   assert.match(read('.htaccess'), /^DirectoryIndex index\.html$/m);
+});
+
+test('server code and settings are never in the public site', () => {
+  const all = readdirSync(dist, { recursive: true }).map(String);
+  assert.deepEqual(all.filter((f) => /\.(php|sql)$/.test(f)), ['api/index.php']);
+  assert.ok(!/pass|key/i.test(read('api/index.php')));
 });
