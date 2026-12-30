@@ -86,6 +86,13 @@ Until these steps are done, the Residents page says that accounts are not open y
 
 Never put the real `config.php` in GitHub, in `public_html`, in an email or in a chat.
 
+## Backups
+
+Two things must be backed up together: the database, and the `floravillas-private/files` folder with the PDFs and meter photos.
+
+- **To back up:** in cPanel, open Backup and download the MySQL database. In File Manager, compress `floravillas-private/files` and download it. Do this at least monthly, after the statements are loaded, and keep the copies somewhere private.
+- **To restore:** create an empty database, import the backup in phpMyAdmin, put the files folder back, and point `config.php` to that database.
+
 ## Safeguards
 
 - Passwords are stored only as one-way hashes. Nobody can read them, including admins.
@@ -97,7 +104,8 @@ Never put the real `config.php` in GitHub, in `public_html`, in an email or in a
 ## Before real residents use it
 
 - An independent security review.
-- The privacy policy must describe the accounts, because it now says they are not open.
+- A lawyer should read the privacy policy, cookie policy and terms. They describe the accounts, including that shareholders can see what each unit owes.
+- Register the body corporate's Information Officer with the Information Regulator.
 - Regular backups of the database and the `floravillas-private/files` folder, and someone responsible for them.
 
 ## Tests
