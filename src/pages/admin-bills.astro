@@ -1,0 +1,39 @@
+---
+import Page from '../layouts/Page.astro';
+import AdminHead from '../components/AdminHead.astro';
+---
+<Page title="Bills, Flora Villas admin" description="Admin page for bills at Flora Villas." noindex>
+  <section class="wrap block first account" id="admin-bills">
+    <p class="muted" id="loading">Loading bills.</p>
+    <div id="page" hidden>
+      <AdminHead here="admin-bills.html" title="Bills" />
+      <div class="tools">
+        <button class="button" type="button" id="send-open">Send bills</button>
+        <label for="month">Month</label>
+        <select id="month"></select>
+      </div>
+      <form id="send" class="form panel" hidden novalidate>
+        <h2>Send bills</h2>
+        <div class="fields">
+          <div><label for="b-title">Kind of bill</label><select id="b-title" name="title"><option>Levy</option><option>Water</option><option>Electricity</option><option>Special levy</option><option>Other charges</option></select></div>
+          <div><label for="b-period">For the month</label><input id="b-period" name="period" type="month" required /></div>
+          <div><label for="b-due">Due date</label><input id="b-due" name="due_on" type="date" required /></div>
+        </div>
+        <label for="b-rows">Who and how much</label>
+        <p>One line per bill: unit number or login name, then the amount. You can paste two columns from a spreadsheet.</p>
+        <textarea id="b-rows" rows="6" spellcheck="false" placeholder="130, 1603.00" required></textarea>
+        <label for="b-files">PDF bills, if you have them</label>
+        <p>Name each file after the unit or login name on its line, such as 130.pdf. Up to 5 MB each.</p>
+        <input id="b-files" type="file" accept="application/pdf,.pdf" multiple />
+        <button class="button" type="submit">Check and send</button>
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <div class="message" role="status"></div>
+      </form>
+      <p class="message" id="page-message" role="status"></p>
+      <p id="totals"></p>
+      <ul id="bill-list" class="people"></ul>
+      <input id="one-file" type="file" accept="application/pdf,.pdf" hidden aria-label="PDF for this bill" />
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

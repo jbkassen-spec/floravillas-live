@@ -9,13 +9,36 @@ Admins create every login. There is no sign-up. All data is in a MySQL database 
 3. The person signs in, chooses their own password, then confirms their details or says what is wrong.
 4. If someone forgets their password, an admin taps New password and hands over a new slip.
 
+## Bills
+
+On the Bills page, choose the kind of bill, the month and the due date. Then paste one line per bill: unit number or login name, and the amount.
+
+- A bill goes to a person, not a unit. If a unit has more than one login, use the login name.
+- PDFs are optional. Name each file after the unit or login name, such as `130.pdf`. They can also be added later.
+- Nothing is sent if any line is wrong, or if the person already has that bill for that month.
+- Mark bills as paid by hand. The site does not take payments or connect to a bank.
+- To correct a bill, withdraw it and send it again.
+- The site does not email residents about new bills yet.
+
+## Meters
+
+On the Meters page, choose electricity or water and the date, then paste unit number, reading and meter number.
+
+- Tick the box for new meters the first time, and whenever a meter is replaced.
+- A reading must fit between the earlier and later ones. Remove a wrong last reading and add it again.
+- A new household sees readings from the last one before they arrived. They never see the earlier household's use.
+
+## Updating the database
+
+The app updates its own tables after a deploy. Every statement in `server/schema.sql` must be safe to run again.
+
 ## Where things are on the server
 
 | Folder in your home folder | What it holds |
 |---|---|
 | `public_html` | The website. `api/index.php` only starts the code below. |
 | `floravillas-app` | The accounts code. Each deploy replaces it. |
-| `floravillas-private` | `config.php` with the database password. You create it by hand. A deploy never touches it. |
+| `floravillas-private` | `config.php` with the database password, which you create by hand, and `files` with the PDF bills. A deploy never touches it. |
 
 ## Opening accounts, once
 
@@ -44,7 +67,7 @@ Never put the real `config.php` in GitHub, in `public_html`, in an email or in a
 
 - An independent security review.
 - The privacy policy must describe the accounts, because it now says they are not open.
-- Regular database backups in cPanel, and someone responsible for them.
+- Regular backups of the database and the `floravillas-private/files` folder, and someone responsible for them.
 
 ## Tests
 

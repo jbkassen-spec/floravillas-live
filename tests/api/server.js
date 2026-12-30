@@ -36,11 +36,12 @@ export const visitor = (base) => {
     const res = await fetch(`${base}api/${path}`, {
       method: method || (body === undefined ? 'GET' : 'POST'),
       headers: { ...(cookie && { cookie }), ...(body !== undefined && { 'Content-Type': 'application/json', 'X-FloraVillas': '1' }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body),
     });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
-    return { status: res.status, set, body: await res.json(), cache: res.headers.get('cache-control') };
+    const type = res.headers.get('content-type');
+    return { status: res.status, set, type, body: /json/.test(type) ? await res.json() : Buffer.from(await res.arrayBuffer()), cache: res.headers.get('cache-control') };
   };
   return { call, get cookie() { return cookie; }, set cookie(v) { cookie = v; } };
 };
