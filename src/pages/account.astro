@@ -1,0 +1,55 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page title="My account, Flora Villas" description="Account page for Flora Villas residents." noindex>
+  <section class="wrap block first account" id="account" data-page="account">
+    <p class="muted" id="loading">Loading your account.</p>
+
+    <form id="new-password" class="form narrow" hidden novalidate>
+      <h1>Choose your own password</h1>
+      <p>The one you were given works only once. Pick a new one that only you know, with at least 10 characters.</p>
+      <label for="new1">New password</label>
+      <input id="new1" name="password" type="password" autocomplete="new-password" minlength="10" required />
+      <label for="new2">New password again</label>
+      <input id="new2" name="again" type="password" autocomplete="new-password" required />
+      <button class="button" type="submit">Save password</button>
+      <p class="message" role="status"></p>
+    </form>
+
+    <div id="home" hidden>
+      <div class="head"><h1 id="hello"></h1><button class="button quiet" type="button" data-sign-out>Sign out</button></div>
+      <p id="to-admin" hidden><a href="admin.html">Manage residents</a></p>
+      <div class="detail">
+        <div>
+          <h2>Your details</h2>
+          <div id="confirm" class="notice">
+            <p>Are these details right? We use them for your bills and notices.</p>
+            <button class="button" type="button" id="details-right">Yes, they are right</button>
+            <button class="button quiet" type="button" id="details-wrong">Something is wrong</button>
+          </div>
+          <form id="correction" class="form" hidden novalidate>
+            <label for="note">What should we fix?</label>
+            <textarea id="note" name="note" rows="4" maxlength="1000" required></textarea>
+            <button class="button" type="submit">Send to the office</button>
+          </form>
+          <p class="message" id="details-message" role="status"></p>
+        </div>
+        <dl id="details"></dl>
+      </div>
+      <details class="password-box">
+        <summary><h3>Change your password</h3></summary>
+        <form id="change-password" class="form narrow" novalidate>
+          <label for="current">Current password</label>
+          <input id="current" name="current" type="password" autocomplete="current-password" required />
+          <label for="change1">New password</label>
+          <input id="change1" name="password" type="password" autocomplete="new-password" required />
+          <label for="change2">New password again</label>
+          <input id="change2" name="again" type="password" autocomplete="new-password" required />
+          <button class="button" type="submit">Save password</button>
+          <p class="message" role="status"></p>
+        </form>
+      </details>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

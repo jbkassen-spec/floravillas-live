@@ -1,0 +1,507 @@
+<?php
+declare(strict_types=1);
+
+// Flora Villas accounts API. Returns JSON only; every screen is in the website.
+// Admins create all accounts. There is no sign-up.
+
+ini_set('display_errors', '0');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+
+const COOKIE = 'fv_session';
+const TEMP_DAYS = 30;
+const MAX_IMPORT = 100;
+// One fixed strength on every PHP version, so that all sign-in checks take equally long.
+const HASH_COST = 12;
+// The hash of a random text nobody knows, checked when a login name does not exist.
+const NOBODY = '$2y$12$J/X3Y.Cdf.gUaqzwMRH6heW5eLiNi3IlZgSCM9bXAhU/AYGNVcB5i';
+
+final class Fail extends Exception
+{
+    public function __construct(public int $status, string $message, public array $extra = [])
+    {
+        parent::__construct($message);
+    }
+}
+
+function send(int $status, array $body): never
+{
+    http_response_code($status);
+    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+set_exception_handler(function (Throwable $e): void {
+    if ($e instanceof Fail) {
+        send($e->status, ['error' => $e->getMessage()] + $e->extra);
+    }
+    error_log('floravillas: ' . get_class($e) . ': ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
+    send(500, ['error' => 'Something went wrong on our side. Please try again.']);
+});
+
+function config(): array
+{
+    static $config = null;
+    if ($config === null) {
+        $file = dirname(__DIR__) . '/floravillas-private/config.php';
+        $config = is_file($file) ? require $file : [];
+        if (empty($config['db_name'])) {
+            throw new Fail(503, 'Online accounts are not open yet. For help, use the email addresses below.');
+        }
+    }
+    return $config;
+}
+
+function db(): PDO
+{
+    static $db = null;
+    if ($db === null) {
+        $c = config();
+        $db = new PDO("mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4", $c['db_user'], $c['db_pass'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+    }
+    return $db;
+}
+
+function q(string $sql, array $args = []): PDOStatement
+{
+    $s = db()->prepare($sql);
+    $s->execute($args);
+    return $s;
+}
+
+function at(int $offset = 0): string
+{
+    return gmdate('Y-m-d H:i:s', time() + $offset);
+}
+
+function audit(?int $actor, string $action, ?int $target = null, string $detail = ''): void
+{
+    q('INSERT INTO audit_log (actor_id, action, target_id, detail, at) VALUES (?,?,?,?,?)', [$actor, $action, $target, mb_substr($detail, 0, 255), at()]);
+}
+
+// ---------- input ----------
+
+function hashOf(string $password): string
+{
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => HASH_COST]);
+}
+
+function text(array $in, string $key, string $label, int $max, bool $required = true): ?string
+{
+    $v = $in[$key] ?? '';
+    if (!is_string($v)) {
+        throw new Fail(422, "$label is not valid.");
+    }
+    $v = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $v) ?? '');
+    if ($v === '') {
+        if ($required) {
+            throw new Fail(422, "$label is missing.");
+        }
+        return null;
+    }
+    if (mb_strlen($v) > $max) {
+        throw new Fail(422, "$label is too long.");
+    }
+    return $v;
+}
+
+function choice(array $in, string $key, string $label, array $allowed, string $default): string
+{
+    $v = $in[$key] ?? $default;
+    $v = is_string($v) ? strtolower(trim($v)) : '';
+    if ($v === '') {
+        $v = $default;
+    }
+    if (!in_array($v, $allowed, true)) {
+        throw new Fail(422, "$label must be " . implode(' or ', $allowed) . '.');
+    }
+    return $v;
+}
+
+/** The details an admin enters for one person. */
+function person(array $in): array
+{
+    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin'], 'resident');
+    $unit = text($in, 'unit', 'Unit number', 5, $role === 'resident');
+    if ($unit !== null && !preg_match('/^[1-9][0-9]{0,3}[A-Za-z]?$/', $unit)) {
+        throw new Fail(422, 'Unit number must be a number, such as 130.');
+    }
+    $email = text($in, 'email', 'Email', 190, false);
+    if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        throw new Fail(422, 'Email is not valid.');
+    }
+    return [
+        'first_name' => text($in, 'first_name', 'First name', 80),
+        'last_name' => text($in, 'last_name', 'Surname', 80),
+        'email' => $email === null ? null : mb_strtolower($email),
+        'phone' => text($in, 'phone', 'Phone', 30, false),
+        'role' => $role,
+        'unit' => $unit === null ? null : strtoupper($unit),
+        'relation' => $unit === null ? null : choice($in, 'relation', 'Owner or tenant', ['owner', 'tenant'], 'owner'),
+    ];
+}
+
+function checkPassword(mixed $new, array $user): string
+{
+    if (!is_string($new) || mb_strlen($new) < 10) {
+        throw new Fail(422, 'Use at least 10 characters.');
+    }
+    if (strlen($new) > 72) {
+        throw new Fail(422, 'Use at most 72 characters.');
+    }
+    $lower = mb_strtolower($new);
+    foreach ([$user['login'], $user['email'] ?? null] as $known) {
+        if ($known && $lower === mb_strtolower($known)) {
+            throw new Fail(422, 'Your password cannot be your login name or email.');
+        }
+    }
+    if (preg_match('/^(.)\1*$/u', $new) || in_array($lower, ['1234567890', 'password12', 'password123', 'qwertyuiop', 'floravillas'], true)) {
+        throw new Fail(422, 'That password is too easy to guess.');
+    }
+    return $new;
+}
+
+// ---------- sessions ----------
+
+function setSession(string $token, int $expires): void
+{
+    setcookie(COOKIE, $token, [
+        'expires' => $expires,
+        'path' => '/api',
+        'secure' => empty(config()['insecure_http_for_tests']),
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
+}
+
+function startSession(array $user): void
+{
+    $life = $user['role'] === 'resident' ? 7 * 86400 : 12 * 3600;
+    $token = bin2hex(random_bytes(32));
+    q('DELETE FROM sessions WHERE expires_at < ?', [at()]);
+    q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', [hash('sha256', $token), $user['id'], at($life)]);
+    setSession($token, time() + $life);
+}
+
+function currentUser(): ?array
+{
+    $token = $_COOKIE[COOKIE] ?? '';
+    if (!is_string($token) || $token === '') {
+        return null;
+    }
+    return q('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1', [hash('sha256', $token), at()])->fetch() ?: null;
+}
+
+function requireUser(bool $passwordSet = true): array
+{
+    $user = currentUser() ?? throw new Fail(401, 'Please sign in.');
+    if ($passwordSet && $user['must_change']) {
+        throw new Fail(403, 'Choose your own password first.');
+    }
+    return $user;
+}
+
+function requireAdmin(): array
+{
+    $user = requireUser();
+    if ($user['role'] !== 'admin') {
+        throw new Fail(403, 'Only an admin can do this.');
+    }
+    return $user;
+}
+
+/** Counts this try before checking it, so that parallel guesses are counted too. */
+function countTry(string $login): void
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    $since = at(-900);
+    q('DELETE FROM login_attempts WHERE at < ?', [at(-86400)]);
+    q('INSERT INTO login_attempts (login, ip, at) VALUES (?,?,?)', [mb_substr($login, 0, 190), $ip, at()]);
+    $byLogin = (int) q('SELECT COUNT(*) FROM login_attempts WHERE login = ? AND at > ?', [mb_substr($login, 0, 190), $since])->fetchColumn();
+    $byIp = (int) q('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND at > ?', [$ip, $since])->fetchColumn();
+    if ($byLogin > 8 || $byIp > 40) {
+        throw new Fail(429, 'Too many tries. Please wait 15 minutes and try again.');
+    }
+}
+
+// ---------- people ----------
+
+function tempPassword(): string
+{
+    $letters = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes: i, l, o, 0, 1
+    $out = '';
+    for ($i = 0; $i < 12; $i++) {
+        $out .= ($i && $i % 4 === 0 ? '-' : '') . $letters[random_int(0, strlen($letters) - 1)];
+    }
+    return $out;
+}
+
+function newLogin(array $p): string
+{
+    $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $p['first_name']) ?: '';
+    $name = preg_replace('/[^a-z]/', '', strtolower($ascii)) ?: 'home';
+    $base = ($p['unit'] ? strtolower($p['unit']) . '-' : '') . substr($name, 0, 40);
+    for ($i = 1; ; $i++) {
+        $login = $i === 1 ? $base : $base . $i;
+        if (!q('SELECT 1 FROM users WHERE login = ?', [$login])->fetchColumn()) {
+            return $login;
+        }
+    }
+}
+
+function checkUnique(array $p, int $except = 0): void
+{
+    if ($p['email'] && q('SELECT 1 FROM users WHERE email = ? AND id <> ?', [$p['email'], $except])->fetchColumn()) {
+        throw new Fail(409, "{$p['email']} already belongs to another person.");
+    }
+    if (q('SELECT 1 FROM users WHERE first_name = ? AND last_name = ? AND unit <=> ? AND id <> ?', [$p['first_name'], $p['last_name'], $p['unit'], $except])->fetchColumn()) {
+        throw new Fail(409, "{$p['first_name']} {$p['last_name']} already has a login" . ($p['unit'] ? " for unit {$p['unit']}." : '.'));
+    }
+}
+
+/** Creates a login and returns the slip. This is the only time the temporary password can be read. */
+function createPerson(array $p, int $actor): array
+{
+    checkUnique($p);
+    $login = newLogin($p);
+    $temp = tempPassword();
+    q(
+        'INSERT INTO users (login, first_name, last_name, email, phone, role, unit, relation, password_hash, temp_expires, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['role'], $p['unit'], $p['relation'], hashOf($temp), at(TEMP_DAYS * 86400), at()]
+    );
+    $id = (int) db()->lastInsertId();
+    audit($actor, 'login_created', $id, $login);
+    return ['name' => $p['first_name'] . ' ' . $p['last_name'], 'unit' => $p['unit'], 'login' => $login, 'password' => $temp, 'days' => TEMP_DAYS];
+}
+
+function target(int $id): array
+{
+    return q('SELECT * FROM users WHERE id = ?', [$id])->fetch() ?: throw new Fail(404, 'That person was not found.');
+}
+
+function own(array $u): array
+{
+    return [
+        'login' => $u['login'], 'first_name' => $u['first_name'], 'last_name' => $u['last_name'], 'email' => $u['email'], 'phone' => $u['phone'],
+        'unit' => $u['unit'], 'relation' => $u['relation'], 'role' => $u['role'],
+        'must_change' => (bool) $u['must_change'], 'details_confirmed' => $u['details_confirmed_at'] !== null,
+    ];
+}
+
+// ---------- requests ----------
+
+$path = trim(preg_replace('#^/api/?#', '', (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH)), '/');
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$in = [];
+
+config();
+$https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+if (!$https && empty(config()['insecure_http_for_tests'])) {
+    throw new Fail(403, 'Please use https.');
+}
+if ($method === 'POST') {
+    // Other websites cannot add this header, so they cannot act as a signed-in person.
+    if (($_SERVER['HTTP_X_FLORAVILLAS'] ?? '') !== '1') {
+        throw new Fail(403, 'This request is not allowed.');
+    }
+    $raw = file_get_contents('php://input', false, null, 0, 300001);
+    if (strlen((string) $raw) > 300000) {
+        throw new Fail(413, 'That is too much at once.');
+    }
+    $in = json_decode((string) $raw, true);
+    if (!is_array($in)) {
+        throw new Fail(400, 'The request could not be read.');
+    }
+} elseif ($method !== 'GET') {
+    throw new Fail(405, 'This request is not allowed.');
+}
+
+$route = "$method $path";
+$id = 0;
+if (preg_match('#^(.*/)(\d{1,9})(/[a-z]+)?$#', $path, $m)) {
+    $id = (int) $m[2];
+    $route = "$method {$m[1]}#" . ($m[3] ?? '');
+}
+
+switch ($route) {
+    case 'POST setup':
+        // Works once: creates the tables and the first admin. Needs the key from the private config file.
+        $key = (string) (config()['setup_key'] ?? '');
+        if (strlen($key) < 24) {
+            throw new Fail(403, 'Add a setup key of at least 24 characters to the config file first.');
+        }
+        foreach (array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', (string) file_get_contents(__DIR__ . '/schema.sql'))))) as $sql) {
+            db()->exec($sql);
+        }
+        if (q("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1")->fetchColumn()) {
+            throw new Fail(403, 'Setup is already done.');
+        }
+        countTry('setup');
+        if (!is_string($in['key'] ?? null) || !hash_equals($key, $in['key'])) {
+            throw new Fail(403, 'The setup key is wrong.');
+        }
+        $p = person(['role' => 'admin'] + $in);
+        $login = newLogin($p);
+        $password = checkPassword($in['password'] ?? null, ['login' => $login, 'email' => $p['email']]);
+        q(
+            "INSERT INTO users (login, first_name, last_name, email, phone, role, unit, relation, password_hash, must_change, details_confirmed_at, created_at) VALUES (?,?,?,?,?,'admin',?,?,?,0,?,?)",
+            [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['unit'], $p['relation'], hashOf($password), at(), at()]
+        );
+        audit(null, 'first_admin', (int) db()->lastInsertId(), $login);
+        send(200, ['login' => $login]);
+
+    case 'POST login':
+        $login = mb_strtolower(text($in, 'login', 'Login name', 190));
+        $password = is_string($in['password'] ?? null) ? $in['password'] : '';
+        countTry($login);
+        $user = q('SELECT * FROM users WHERE login = ? OR email = ? LIMIT 1', [$login, $login])->fetch() ?: null;
+        // Always check a hash, so that the reply takes as long for unknown names.
+        $ok = password_verify($password, $user['password_hash'] ?? NOBODY);
+        if (!$user || !$ok || !$user['active']) {
+            throw new Fail(401, 'The login name or password is not right.');
+        }
+        if ($user['must_change'] && $user['temp_expires'] < at()) {
+            throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
+        }
+        q('DELETE FROM login_attempts WHERE login = ?', [$login]);
+        q('UPDATE users SET last_login_at = ? WHERE id = ?', [at(), $user['id']]);
+        startSession($user);
+        send(200, ['user' => own($user)]);
+
+    case 'POST logout':
+        q('DELETE FROM sessions WHERE token_hash = ?', [hash('sha256', (string) ($_COOKIE[COOKIE] ?? ''))]);
+        setSession('', 1);
+        send(200, ['ok' => true]);
+
+    case 'GET me':
+        send(200, ['user' => own(requireUser(false))]);
+
+    case 'POST password':
+        $user = requireUser(false);
+        if (!$user['must_change']) {
+            countTry($user['login']);
+            if (!is_string($in['current'] ?? null) || !password_verify($in['current'], $user['password_hash'])) {
+                throw new Fail(422, 'Your current password is not right.');
+            }
+        }
+        $new = checkPassword($in['password'] ?? null, $user);
+        if (password_verify($new, $user['password_hash'])) {
+            throw new Fail(422, 'Choose a password you have not used here yet.');
+        }
+        q('UPDATE users SET password_hash = ?, must_change = 0, temp_expires = NULL WHERE id = ?', [hashOf($new), $user['id']]);
+        q('DELETE FROM sessions WHERE user_id = ?', [$user['id']]);
+        q('DELETE FROM login_attempts WHERE login = ?', [$user['login']]);
+        audit((int) $user['id'], 'password_changed', (int) $user['id']);
+        startSession($user);
+        send(200, ['user' => ['must_change' => false] + own($user)]);
+
+    case 'POST details':
+        // The person says whether what we hold about them is right.
+        $user = requireUser();
+        if (($in['correct'] ?? null) === true) {
+            q('UPDATE users SET details_confirmed_at = ? WHERE id = ?', [at(), $user['id']]);
+        } else {
+            $note = text($in, 'note', 'What is wrong', 1000);
+            if ((int) q('SELECT COUNT(*) FROM corrections WHERE user_id = ? AND done_at IS NULL', [$user['id']])->fetchColumn() >= 5) {
+                throw new Fail(429, 'You already have open requests. The office will get to them.');
+            }
+            q('INSERT INTO corrections (user_id, note, created_at) VALUES (?,?,?)', [$user['id'], $note, at()]);
+        }
+        send(200, ['ok' => true]);
+
+    case 'GET admin/people':
+        requireAdmin();
+        send(200, [
+            'people' => q('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS UNSIGNED), unit, first_name')->fetchAll(),
+            'corrections' => q('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')->fetchAll(),
+        ]);
+
+    case 'POST admin/people':
+        $admin = requireAdmin();
+        send(200, ['slips' => [createPerson(person($in), (int) $admin['id'])]]);
+
+    case 'POST admin/import':
+        // All or nothing: one bad line means no logins are created.
+        $admin = requireAdmin();
+        $rows = $in['rows'] ?? null;
+        if (!is_array($rows) || !$rows || count($rows) > MAX_IMPORT) {
+            throw new Fail(422, 'Add between 1 and ' . MAX_IMPORT . ' people at a time.');
+        }
+        set_time_limit(120);
+        $slips = $errors = [];
+        db()->beginTransaction();
+        foreach (array_values($rows) as $i => $row) {
+            try {
+                $p = person(is_array($row) ? $row : []);
+                if ($p['role'] === 'admin') {
+                    throw new Fail(422, 'Admins must be added one at a time.');
+                }
+                $slips[] = createPerson($p, (int) $admin['id']);
+            } catch (Fail $e) {
+                $errors[] = ['line' => $i + 1, 'error' => $e->getMessage()];
+            }
+        }
+        if ($errors) {
+            db()->rollBack();
+            throw new Fail(422, 'Nothing was added. Fix these lines and try again.', ['lines' => $errors]);
+        }
+        db()->commit();
+        send(200, ['slips' => $slips]);
+
+    case 'POST admin/people/#':
+        $admin = requireAdmin();
+        $old = target($id);
+        $p = person($in);
+        checkUnique($p, $id);
+        if ($id === (int) $admin['id'] && $p['role'] !== 'admin') {
+            throw new Fail(422, 'You cannot remove your own admin access.');
+        }
+        $changed = array_keys(array_filter($p, fn ($v, $k) => $v !== $old[$k], ARRAY_FILTER_USE_BOTH));
+        if ($changed) {
+            q('UPDATE users SET first_name=?, last_name=?, email=?, phone=?, role=?, unit=?, relation=?, details_confirmed_at=NULL WHERE id=?', [...array_values($p), $id]);
+            if ($p['role'] !== $old['role']) {
+                q('DELETE FROM sessions WHERE user_id = ?', [$id]);
+            }
+            audit((int) $admin['id'], 'details_changed', $id, implode(', ', $changed));
+        }
+        send(200, ['ok' => true]);
+
+    case 'POST admin/people/#/reset':
+        $admin = requireAdmin();
+        $u = target($id);
+        if ($id === (int) $admin['id']) {
+            throw new Fail(422, 'Change your own password on your account page.');
+        }
+        $temp = tempPassword();
+        q('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', [hashOf($temp), at(TEMP_DAYS * 86400), $id]);
+        q('DELETE FROM sessions WHERE user_id = ?', [$id]);
+        q('DELETE FROM login_attempts WHERE login IN (?, ?)', [$u['login'], $u['email'] ?? $u['login']]);
+        audit((int) $admin['id'], 'password_reset', $id);
+        send(200, ['slips' => [['name' => $u['first_name'] . ' ' . $u['last_name'], 'unit' => $u['unit'], 'login' => $u['login'], 'password' => $temp, 'days' => TEMP_DAYS]]]);
+
+    case 'POST admin/people/#/active':
+        $admin = requireAdmin();
+        target($id);
+        $active = ($in['active'] ?? null) === true;
+        if ($id === (int) $admin['id']) {
+            throw new Fail(422, 'You cannot switch off your own login.');
+        }
+        q('UPDATE users SET active = ? WHERE id = ?', [(int) $active, $id]);
+        q('DELETE FROM sessions WHERE user_id = ?', [$id]);
+        audit((int) $admin['id'], $active ? 'login_on' : 'login_off', $id);
+        send(200, ['ok' => true]);
+
+    case 'POST admin/corrections/#':
+        $admin = requireAdmin();
+        q('UPDATE corrections SET done_at = ?, done_by = ? WHERE id = ? AND done_at IS NULL', [at(), $admin['id'], $id]);
+        audit((int) $admin['id'], 'correction_done', null, "request $id");
+        send(200, ['ok' => true]);
+
+    default:
+        throw new Fail(404, 'Not found.');
+}

@@ -1,0 +1,60 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page title="Manage residents, Flora Villas" description="Admin page for Flora Villas." noindex>
+  <section class="wrap block first account" id="admin" data-page="admin">
+    <p class="muted" id="loading">Loading residents.</p>
+    <div id="admin-home" hidden>
+      <div class="head"><h1>Residents</h1><span><a href="account.html">My account</a> <button class="button quiet" type="button" data-sign-out>Sign out</button></span></div>
+
+      <section id="slips" class="slips" hidden tabindex="-1" aria-label="New login slips">
+        <div class="slips-head">
+          <h2>Login slips</h2>
+          <p>These passwords are shown once. Print or save them now, and give each slip only to the person named on it.</p>
+          <button class="button" type="button" id="print">Print</button>
+          <button class="button quiet" type="button" id="slips-done">I have saved them</button>
+        </div>
+        <div id="slip-list"></div>
+      </section>
+
+      <section id="corrections" hidden><h2>Details to fix</h2><ul class="plain-list"></ul></section>
+
+      <div class="tools">
+        <button class="button" type="button" id="add">Add a person</button>
+        <button class="button quiet" type="button" id="import-open">Add many at once</button>
+        <label for="find">Find</label>
+        <input id="find" type="search" placeholder="Name, unit or email" autocomplete="off" />
+      </div>
+
+      <form id="person" class="form panel" hidden novalidate>
+        <h2 id="person-title">Add a person</h2>
+        <div class="fields">
+          <div><label for="p-first">First name</label><input id="p-first" name="first_name" maxlength="80" autocomplete="off" required /></div>
+          <div><label for="p-last">Surname</label><input id="p-last" name="last_name" maxlength="80" autocomplete="off" required /></div>
+          <div><label for="p-unit">Unit number</label><input id="p-unit" name="unit" maxlength="5" autocomplete="off" /></div>
+          <div><label for="p-relation">Owner or tenant</label><select id="p-relation" name="relation"><option value="owner">Owner</option><option value="tenant">Tenant</option></select></div>
+          <div><label for="p-email">Email, if any</label><input id="p-email" name="email" type="email" maxlength="190" autocomplete="off" /></div>
+          <div><label for="p-phone">Phone, if any</label><input id="p-phone" name="phone" type="tel" maxlength="30" autocomplete="off" /></div>
+          <div><label for="p-role">Access</label><select id="p-role" name="role"><option value="resident">Resident</option><option value="shareholder">Shareholder</option><option value="admin">Admin</option></select></div>
+        </div>
+        <button class="button" type="submit">Save</button>
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <p class="message" role="status"></p>
+      </form>
+
+      <form id="import" class="form panel" hidden novalidate>
+        <h2>Add many at once</h2>
+        <p>Copy the rows from a spreadsheet and paste them here, one person per line. Use these columns in this order: unit, first name, surname, owner or tenant, email, phone. Email and phone may be empty.</p>
+        <label for="rows">People</label>
+        <textarea id="rows" rows="8" spellcheck="false" placeholder="130, Thandi, Nkosi, owner, thandi@example.com, 082 000 0000"></textarea>
+        <button class="button" type="submit">Create logins</button>
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <div class="message" role="status"></div>
+      </form>
+
+      <p class="message" id="admin-message" role="status"></p>
+      <ul id="people" class="people"></ul>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

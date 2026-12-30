@@ -112,12 +112,4 @@
   for (const b of document.querySelectorAll('[data-cookie-settings]')) b.addEventListener('click', () => { banner.hidden = false; banner.focus(); });
   banner.hidden = Boolean(readChoice());
   applyChoice(readChoice());
-
-  // The accounts service does not exist yet. Nothing typed here is sent or kept.
-  const form = document.getElementById('signin');
-  form?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    form.elements.password.value = '';
-    document.getElementById('signin-message').textContent = 'Online accounts are not open yet. For help, use the email addresses below.';
-  });
 }

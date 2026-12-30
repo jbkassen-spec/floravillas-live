@@ -1,0 +1,160 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { KEY, start, visitor } from './server.js';
+
+let server, admin, slip;
+const PASS = 'correct horse battery';
+const fresh = () => visitor(server.base);
+const thandi = { first_name: 'Thandi', last_name: 'Nkosi', unit: '130', relation: 'owner', email: 'Thandi@Example.com' };
+/** Creates a person and signs them in with their own password. */
+const resident = async (details) => {
+  const s = (await admin.call('admin/people', details)).body.slips[0];
+  const v = fresh();
+  await v.call('login', { login: s.login, password: s.password });
+  assert.equal((await v.call('password', { password: PASS })).status, 200);
+  return { ...s, v };
+};
+
+before(async () => { server = await start(); });
+after(() => server.stop());
+
+test('without a config file, accounts are closed and nothing leaks', async () => {
+  const r = await fresh().call('me');
+  assert.equal(r.status, 503);
+  assert.match(r.body.error, /not open yet/);
+  server.configure();
+});
+
+test('setup needs the key and works only once', async () => {
+  const me = { first_name: 'Office', last_name: 'Admin', email: 'office@example.com', password: PASS };
+  assert.equal((await fresh().call('setup', { ...me, key: 'wrong' })).status, 403);
+  const done = await fresh().call('setup', { ...me, key: KEY });
+  assert.deepEqual([done.status, done.body.login], [200, 'office']);
+  assert.equal((await fresh().call('setup', { ...me, first_name: 'Evil', email: 'e@example.com', key: KEY })).status, 403);
+  admin = fresh();
+  const r = await admin.call('login', { login: 'office', password: PASS });
+  assert.equal(r.status, 200);
+  assert.match(r.set, /HttpOnly/i);
+  assert.match(r.set, /SameSite=Strict/i);
+  assert.equal(r.cache, 'no-store');
+});
+
+test('an admin creates a login, and the slip works once with a forced password change', async () => {
+  const made = await admin.call('admin/people', thandi);
+  slip = made.body.slips[0];
+  assert.equal(slip.login, '130-thandi');
+  assert.match(slip.password, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  const v = fresh();
+  const inn = await v.call('login', { login: ' 130-THANDI ', password: slip.password });
+  assert.deepEqual([inn.status, inn.body.user.must_change], [200, true]);
+  assert.equal((await v.call('details', { correct: true })).status, 403, 'nothing else works before the change');
+  assert.equal((await v.call('password', { password: 'short' })).status, 422);
+  assert.equal((await v.call('password', { password: slip.password })).status, 422, 'the temporary password cannot be kept');
+  const old = v.cookie;
+  assert.equal((await v.call('password', { password: PASS })).status, 200);
+  assert.notEqual(v.cookie, old);
+  const stolen = fresh(); stolen.cookie = old;
+  assert.equal((await stolen.call('me')).status, 401, 'the old session is dead');
+  assert.equal((await fresh().call('login', { login: slip.login, password: slip.password })).status, 401, 'the slip is used up');
+  assert.equal((await fresh().call('login', { login: 'thandi@example.com', password: PASS })).status, 200, 'email works too');
+});
+
+test('replies never contain password hashes', async () => {
+  const all = JSON.stringify([(await admin.call('admin/people')).body, (await admin.call('me')).body]);
+  assert.ok(!/\$2y\$|\$argon|password_hash/.test(all));
+});
+
+test('residents and shareholders cannot use any admin request', async () => {
+  const r = await resident({ first_name: 'Sipho', last_name: 'Dube', unit: '12', relation: 'tenant' });
+  const s = await resident({ first_name: 'Share', last_name: 'Holder', role: 'shareholder' });
+  for (const { v } of [r, s, { v: fresh() }]) {
+    for (const [path, body] of [['admin/people'], ['admin/people', thandi], ['admin/import', { rows: [thandi] }], ['admin/people/1', { ...thandi, role: 'admin' }], ['admin/people/1/reset', {}], ['admin/people/1/active', { active: false }], ['admin/corrections/1', {}]]) {
+      assert.ok([401, 403].includes((await v.call(path, body)).status), path);
+    }
+  }
+});
+
+test('requests from other websites are refused', async () => {
+  const r = await admin.call('admin/people', { ...thandi, first_name: 'Forged' }, { headers: { 'X-FloraVillas': '' } });
+  assert.equal(r.status, 403);
+  assert.ok(!(await admin.call('admin/people')).body.people.some((p) => p.first_name === 'Forged'));
+  assert.equal((await admin.call('me', undefined, { method: 'DELETE' })).status, 405);
+});
+
+test('bad details are refused with a clear reason', async () => {
+  for (const [change, reason] of [[{ unit: '' }, /Unit number is missing/], [{ unit: 'abc' }, /must be a number/], [{ email: 'nope' }, /Email is not valid/], [{ first_name: ' ' }, /First name is missing/], [{ first_name: ['x'] }, /not valid/], [{ role: 'owner' }, /Access must be/], [{ first_name: 'New', email: 'thandi@example.com' }, /already belongs/], [{ email: '' }, /already has a login for unit 130/]]) {
+    const r = await admin.call('admin/people', { ...thandi, ...change });
+    assert.ok([409, 422].includes(r.status), JSON.stringify(change));
+    assert.match(r.body.error, reason);
+  }
+  const quote = await admin.call('admin/people', { first_name: "O'Brien'; DROP TABLE users; --", last_name: '<b>x</b>', unit: '7' });
+  assert.equal(quote.status, 200);
+  assert.equal((await admin.call('admin/people')).status, 200);
+});
+
+test('importing is all or nothing', async () => {
+  const before = (await admin.call('admin/people')).body.people.length;
+  const bad = await admin.call('admin/import', { rows: [{ unit: '20', first_name: 'A', last_name: 'B' }, { unit: '21', first_name: '', last_name: 'C' }] });
+  assert.deepEqual([bad.status, bad.body.lines[0].line], [422, 2]);
+  assert.equal((await admin.call('admin/people')).body.people.length, before);
+  assert.equal((await admin.call('admin/import', { rows: [{ unit: '22', first_name: 'A', last_name: 'B', role: 'admin' }] })).status, 422);
+  const good = await admin.call('admin/import', { rows: [{ unit: '20', first_name: 'Ann', last_name: 'B' }, { unit: '20', first_name: 'Ann', last_name: 'C' }] });
+  assert.deepEqual(good.body.slips.map((s) => s.login), ['20-ann', '20-ann2']);
+});
+
+test('a resident confirms or corrects details, and an admin edit asks them again', async () => {
+  const r = await resident({ first_name: 'Lerato', last_name: 'Mokoena', unit: '45' });
+  await r.v.call('details', { correct: false, note: 'My surname is spelled wrong' });
+  const { corrections, people } = (await admin.call('admin/people')).body;
+  const c = corrections.find((x) => x.first_name === 'Lerato');
+  assert.match(c.note, /surname/);
+  const p = people.find((x) => x.id === c.user_id);
+  await r.v.call('details', { correct: true });
+  assert.equal((await r.v.call('me')).body.user.details_confirmed, true);
+  assert.equal((await admin.call(`admin/people/${p.id}`, { ...p, last_name: 'Mokwena' })).status, 200);
+  assert.equal((await admin.call(`admin/corrections/${c.id}`, {})).status, 200);
+  const me = (await r.v.call('me')).body.user;
+  assert.deepEqual([me.last_name, me.details_confirmed], ['Mokwena', false]);
+  assert.ok(!(await admin.call('admin/people')).body.corrections.some((x) => x.id === c.id));
+});
+
+test('switching off or resetting a login signs the person out at once', async () => {
+  const r = await resident({ first_name: 'Pieter', last_name: 'Botha', unit: '60' });
+  const { id } = (await admin.call('admin/people')).body.people.find((p) => p.login === r.login);
+  await admin.call(`admin/people/${id}/active`, { active: false });
+  assert.equal((await r.v.call('me')).status, 401);
+  assert.equal((await fresh().call('login', { login: r.login, password: PASS })).status, 401);
+  await admin.call(`admin/people/${id}/active`, { active: true });
+  assert.equal((await r.v.call('login', { login: r.login, password: PASS })).status, 200);
+  const again = await admin.call(`admin/people/${id}/reset`, {});
+  assert.equal((await r.v.call('me')).status, 401);
+  assert.equal((await fresh().call('login', { login: r.login, password: again.body.slips[0].password })).status, 200);
+});
+
+test('an admin cannot lock themselves out', async () => {
+  const me = (await admin.call('admin/people')).body.people.find((p) => p.login === 'office');
+  assert.equal((await admin.call(`admin/people/${me.id}`, { ...me, role: 'resident', unit: '1' })).status, 422);
+  assert.equal((await admin.call(`admin/people/${me.id}/active`, { active: false })).status, 422);
+  assert.equal((await admin.call(`admin/people/${me.id}/reset`, {})).status, 422);
+});
+
+test('unknown and known names get the same reply, in similar time', async () => {
+  const time = async (login) => { const t = performance.now(); const r = await fresh().call('login', { login, password: 'wrong password' }); return [performance.now() - t, r.status, r.body.error]; };
+  const known = await time('20-ann'), unknown = await time('nobody-here');
+  assert.deepEqual(known.slice(1), unknown.slice(1));
+  assert.ok(unknown[0] > known[0] / 3, `unknown ${unknown[0]} ms, known ${known[0]} ms`);
+});
+
+test('guessing is blocked, even with many tries at once', async () => {
+  const r = await resident({ first_name: 'Guess', last_name: 'Target', unit: '99' });
+  const tries = await Promise.all(Array.from({ length: 20 }, () => fresh().call('login', { login: r.login, password: 'wrong password' })));
+  assert.ok(tries.filter((t) => t.status === 401).length <= 8, 'at most 8 guesses are checked');
+  assert.equal((await fresh().call('login', { login: r.login, password: PASS })).status, 429);
+});
+
+test('signing out ends the session on the server', async () => {
+  const old = admin.cookie;
+  await admin.call('logout', {});
+  const v = fresh(); v.cookie = old;
+  assert.equal((await v.call('me')).status, 401);
+});
