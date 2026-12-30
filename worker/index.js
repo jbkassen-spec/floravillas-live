@@ -1,0 +1,656 @@
+// The TEST site on Cloudflare. The live site runs server/*.php on Afrihost.
+// Both answer the same requests in the same way: tests/api/api.test.js must pass on each.
+// When you change one, change the other.
+
+const TEMP_DAYS = 30;
+const DAY = 86400;
+const now = () => Math.floor(Date.now() / 1000);
+const stamp = (t) => (t === null || t === undefined ? null : new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' '));
+const localDay = (t = now()) => new Date((t + 7200) * 1000).toISOString().slice(0, 10); // South African time
+
+class Fail extends Error {
+  constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
+}
+const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
+const file = (data, type, headers = {}) => new Response(new Uint8Array(data), { headers: { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const randomHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const same = async (a, b) => (await sha(`x${a}`)) === (await sha(`x${b}`));
+
+// ---------- passwords ----------
+// Cloudflare's free plan allows very little computing per request, so this is weaker than on the live site.
+// The test site is for made-up people only.
+const ROUNDS = 25000;
+const derive = async (password, salt) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: ROUNDS }, key, 256));
+};
+const hashOf = async (password) => { const salt = randomHex(16); return `${salt}$${await derive(password, salt)}`; };
+const verify = async (password, stored) => { const [salt, hash] = (stored || 'nobody$none').split('$'); return same(await derive(password, salt), hash); };
+/** Random temporary passwords are long enough for a plain salted hash, which makes large imports possible. */
+const hashTemp = async (temp) => { const salt = randomHex(16); return `t${salt}$${await sha(salt + temp)}`; };
+const check = async (password, stored) => {
+  const slow = await verify(password, stored?.startsWith('t') ? null : stored); // always the same work
+  if (!stored?.startsWith('t')) return slow;
+  const [salt, hash] = stored.slice(1).split('$');
+  return same(await sha(salt + password), hash);
+};
+
+// ---------- input ----------
+const text = (input, key, label, max, required = true) => {
+  let v = input[key] ?? '';
+  if (typeof v !== 'string') throw new Fail(422, `${label} is not valid.`);
+  v = v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  if (!v) {
+    if (required) throw new Fail(422, `${label} is missing.`);
+    return null;
+  }
+  if ([...v].length > max) throw new Fail(422, `${label} is too long.`);
+  return v;
+};
+const choice = (input, key, label, allowed, fallback) => {
+  let v = input[key] ?? fallback;
+  v = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  v ||= fallback;
+  if (!allowed.includes(v)) throw new Fail(422, `${label} must be ${allowed.join(' or ')}.`);
+  return v;
+};
+const unitNumber = (v) => {
+  const unit = typeof v === 'string' ? v.trim().toUpperCase() : '';
+  if (!/^[1-9][0-9]{0,3}[A-Z]?$/.test(unit)) throw new Fail(422, 'Unit number must be a number, such as 130.');
+  return unit;
+};
+const emailOf = (input) => {
+  const email = text(input, 'email', 'Email', 190, false);
+  if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Fail(422, 'Email is not valid.');
+  return email;
+};
+const person = (input) => {
+  const role = choice(input, 'role', 'Access', ['resident', 'shareholder', 'admin'], 'resident');
+  const given = text(input, 'unit', 'Unit number', 5, role === 'resident');
+  const unit = given === null ? null : unitNumber(given);
+  const email = emailOf(input);
+  return {
+    first_name: text(input, 'first_name', 'First name', 80), last_name: text(input, 'last_name', 'Surname', 80),
+    email: email === null ? null : email.toLowerCase(), phone: text(input, 'phone', 'Phone', 30, false), role, unit,
+    relation: unit === null ? null : choice(input, 'relation', 'Owner or tenant', ['owner', 'tenant'], 'owner'),
+  };
+};
+const goodPassword = (value, user) => {
+  if (typeof value !== 'string' || [...value].length < 10) throw new Fail(422, 'Use at least 10 characters.');
+  if (new TextEncoder().encode(value).length > 72) throw new Fail(422, 'Use at most 72 characters.');
+  const lower = value.toLowerCase();
+  if ([user.login, user.email].some((k) => k && k.toLowerCase() === lower)) throw new Fail(422, 'Your password cannot be your login name or email.');
+  if (/^(.)\1*$/u.test(value) || ['1234567890', 'password12', 'password123', 'qwertyuiop', 'floravillas'].includes(lower)) throw new Fail(422, 'That password is too easy to guess.');
+  return value;
+};
+const day = (input, key, label) => {
+  const v = text(input, key, label, 10);
+  const d = new Date(`${v}T00:00:00Z`);
+  if (!/^20\d\d-\d\d-\d\d$/.test(v) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) throw new Fail(422, `${label} is not a valid date.`);
+  return v;
+};
+const cents = (input) => {
+  const m = text(input, 'amount', 'Amount', 20).replace(/[\u00a0 ]/g, '').match(/^R?(\d{1,6})(?:[.,](\d{2}))?$/i);
+  if (!m) throw new Fail(422, 'Amount must look like 1603.50.');
+  const value = Number(m[1]) * 100 + Number(m[2] || 0);
+  if (!value) throw new Fail(422, 'Amount must be more than zero.');
+  return value;
+};
+const fromBase64 = (v) => {
+  try { return Uint8Array.from(atob(typeof v === 'string' ? v : ''), (c) => c.charCodeAt(0)); } catch { return new Uint8Array(); }
+};
+
+const own = (u) => ({ login: u.login, first_name: u.first_name, last_name: u.last_name, email: u.email, phone: u.phone, unit: u.unit, relation: u.relation, role: u.role, must_change: !!u.must_change, details_confirmed: u.details_confirmed_at !== null });
+const billRow = (b) => ({ id: b.id, title: b.title, period: b.period, unit: b.unit, cents: b.amount_cents, due_on: b.due_on, paid: b.paid_at !== null, has_file: b.file !== null });
+const moveRow = ({ user_id, decided_by, decided_at, first_name, last_name, ...m }) => ({ ...m, intercom: !!m.intercom, owner_agreed: !!m.owner_agreed, created_at: stamp(m.created_at) });
+
+/** Everything one request needs. */
+class Api {
+  constructor(request, env) {
+    this.request = request;
+    this.env = env;
+    this.url = new URL(request.url);
+    this.cookies = [];
+  }
+  sql(query, ...args) { return this.env.DB.prepare(query).bind(...args); }
+  one(query, ...args) { return this.sql(query, ...args).first(); }
+  async all(query, ...args) { return (await this.sql(query, ...args).all()).results; }
+  run(query, ...args) { return this.sql(query, ...args).run(); }
+  audit(actor, action, target = null, detail = '') { return this.sql('INSERT INTO audit_log (actor_id, action, target_id, detail, at) VALUES (?,?,?,?,?)', actor, action, target, detail.slice(0, 255), now()); }
+
+  // ---------- sessions ----------
+  get token() { return (this.request.headers.get('Cookie') || '').match(/(?:^|;\s*)fv_session=([0-9a-f]+)/)?.[1] || ''; }
+  setCookie(token, life) { this.cookies.push(`fv_session=${token}; Path=/api; Max-Age=${life}; HttpOnly; SameSite=Strict${this.env.INSECURE_HTTP_FOR_TESTS ? '' : '; Secure'}`); }
+  async startSession(user) {
+    const life = user.role === 'resident' ? 7 * DAY : DAY / 2;
+    const token = randomHex(32);
+    await this.env.DB.batch([this.sql('DELETE FROM sessions WHERE expires_at < ?', now()), this.sql('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', await sha(token), user.id, now() + life)]);
+    this.setCookie(token, life);
+  }
+  async user(passwordSet = true) {
+    const u = this.token && await this.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1', await sha(this.token), now());
+    if (!u) throw new Fail(401, 'Please sign in.');
+    if (passwordSet && u.must_change) throw new Fail(403, 'Choose your own password first.');
+    return u;
+  }
+  async admin() {
+    const u = await this.user();
+    if (u.role !== 'admin') throw new Fail(403, 'Only an admin can do this.');
+    return u;
+  }
+  /** Counts this try before checking it, so that parallel guesses are counted too. */
+  async countTry(login) {
+    const ip = this.request.headers.get('CF-Connecting-IP') || '';
+    const key = login.slice(0, 190);
+    const since = now() - 900;
+    const [, , a, b] = await this.env.DB.batch([
+      this.sql('DELETE FROM login_attempts WHERE at < ?', now() - DAY),
+      this.sql('INSERT INTO login_attempts (login, ip, at) VALUES (?,?,?)', key, ip, now()),
+      this.sql('SELECT COUNT(*) AS n FROM login_attempts WHERE login = ? AND at > ?', key, since),
+      this.sql('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND at > ?', ip, since),
+    ]);
+    if (a.results[0].n > 8 || b.results[0].n > 40) throw new Fail(429, 'Too many tries. Please wait 15 minutes and try again.');
+  }
+
+  // ---------- helpers ----------
+  /** Checks every pasted line first, then saves them together. One bad line means nothing is saved. */
+  async allOrNothing(rows, each) {
+    if (!Array.isArray(rows) || !rows.length || rows.length > 300) throw new Fail(422, 'Add between 1 and 300 lines at a time.');
+    const statements = [];
+    const done = [];
+    const errors = [];
+    for (const [i, row] of rows.entries()) {
+      try { done.push(await each(row && typeof row === 'object' && !Array.isArray(row) ? row : {}, statements)); } catch (e) {
+        if (!(e instanceof Fail)) throw e;
+        errors.push({ line: i + 1, error: e.message });
+      }
+    }
+    if (errors.length) throw new Fail(422, 'Nothing was saved. Fix these lines and try again.', { lines: errors });
+    await this.env.DB.batch(statements);
+    return done;
+  }
+  everyone() { return this.all('SELECT id, login, first_name, last_name, email, unit, relation, active FROM users ORDER BY id'); }
+  /** Prepares a new login. "everyone" also holds people added earlier in the same list. */
+  async newPerson(p, actor, everyone, statements) {
+    this.unique(p, everyone);
+    const login = this.newLogin(p, everyone);
+    const letters = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes: i, l, o, 0, 1
+    let temp = '';
+    while (temp.replaceAll('-', '').length < 12) {
+      const [n] = crypto.getRandomValues(new Uint8Array(1));
+      if (n < 248) temp += (temp.replaceAll('-', '').length % 4 === 0 && temp ? '-' : '') + letters[n % 31];
+    }
+    statements.push(
+      this.sql('INSERT INTO users (login, first_name, last_name, email, phone, role, unit, relation, password_hash, temp_expires, unit_since, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', login, p.first_name, p.last_name, p.email, p.phone, p.role, p.unit, p.relation, await hashTemp(temp), now() + TEMP_DAYS * DAY, now(), now()),
+      this.sql("INSERT INTO audit_log (actor_id, action, target_id, detail, at) SELECT ?, 'login_created', id, login, ? FROM users WHERE login = ?", actor, now(), login),
+    );
+    everyone.push({ id: 0, login, ...p, active: 1 });
+    return { name: `${p.first_name} ${p.last_name}`, unit: p.unit, login, password: temp, days: TEMP_DAYS };
+  }
+  newLogin(p, everyone) {
+    const name = p.first_name.normalize('NFD').toLowerCase().replace(/[^a-z]/g, '').slice(0, 40) || 'home';
+    const base = (p.unit ? `${p.unit.toLowerCase()}-` : '') + name;
+    for (let i = 1; ; i++) {
+      const login = i === 1 ? base : base + i;
+      if (!everyone.some((u) => u.login === login)) return login;
+    }
+  }
+  unique(p, everyone, except = -1) {
+    const low = (s) => s.toLowerCase();
+    if (p.email && everyone.some((u) => u.email === p.email && u.id !== except)) throw new Fail(409, `${p.email} already belongs to another person.`);
+    if (everyone.some((u) => u.id !== except && low(u.first_name) === low(p.first_name) && low(u.last_name) === low(p.last_name) && u.unit === p.unit)) throw new Fail(409, `${p.first_name} ${p.last_name} already has a login${p.unit ? ` for unit ${p.unit}` : ''}.`);
+  }
+  async find(table, id, message) {
+    const row = await this.one(`SELECT * FROM ${table} WHERE id = ?`, id);
+    if (!row) throw new Fail(404, message);
+    return row;
+  }
+
+  /** Meters with readings, newest first, and how much was used since the reading before. */
+  async metersOf(unit, since) {
+    const meters = await this.all(`SELECT * FROM meters ${unit ? 'WHERE unit = ?1' : 'WHERE ?1 IS NULL'} ORDER BY CAST(unit AS INTEGER), unit, active DESC, kind`, unit);
+    const rows = await this.all(`SELECT r.*, p.taken_at, p.suggested, o.first_name || ' ' || o.last_name AS owner FROM readings r JOIN meters m ON m.id = r.meter_id LEFT JOIN reading_photos p ON p.reading_id = r.id LEFT JOIN users o ON o.id = p.owner_id ${unit ? 'WHERE m.unit = ?1' : 'WHERE ?1 IS NULL'} ORDER BY r.read_on`, unit);
+    const arrived = since === null ? null : new Date(since * 1000).toISOString().slice(0, 10);
+    const out = [];
+    for (const m of meters) {
+      let mine = rows.filter((r) => r.meter_id === m.id);
+      if (arrived !== null) {
+        // Start at the last reading before this household arrived.
+        mine = mine.slice(Math.max(0, mine.findLastIndex((r) => r.read_on <= arrived)));
+        if (!m.active && (!mine.length || mine.at(-1).read_on <= arrived)) continue;
+      }
+      const list = mine.map((r, i) => ({
+        id: r.id, read_on: r.read_on, value: (r.value / 100).toFixed(2), used: i ? ((r.value - mine[i - 1].value) / 100).toFixed(2) : null, photo: r.taken_at !== null,
+        ...(arrived === null && { taken_at: stamp(r.taken_at), suggested: r.suggested, owner: r.owner }),
+      }));
+      out.push({ unit: m.unit, kind: m.kind, number: m.number, active: !!m.active, readings: list.reverse().slice(0, 24) });
+    }
+    return out;
+  }
+  /** Checks one reading and prepares the statements that save it. */
+  async reading(row, kind, on, allowNew, admin, statements, seen = new Set()) {
+    const unit = unitNumber(text(row, 'unit', 'Unit number', 5));
+    const value = text(row, 'value', 'Reading', 15).replace(/[\u00a0 ]/g, '').replace(/,/g, '.');
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(value)) throw new Fail(422, `The reading for unit ${unit} is not a number.`);
+    const amount = Math.round(Number(value) * 100);
+    const number = text(row, 'number', 'Meter number', 30, false);
+    if (seen.has(unit)) throw new Fail(409, `Unit ${unit} already has a reading for that day.`);
+    seen.add(unit);
+    let meter = await this.one('SELECT * FROM meters WHERE unit = ? AND kind = ? AND active = 1', unit, kind);
+    if (!meter || (number !== null && meter.number !== number)) {
+      if (!allowNew) throw new Fail(422, meter ? `Unit ${unit} has ${kind} meter ${meter.number}, not ${number}. If it was replaced, tick the box for new meters.` : `Unit ${unit} has no ${kind} meter yet. Tick the box for new meters to add it.`);
+      if (!await this.one('SELECT 1 AS x FROM users WHERE unit = ? LIMIT 1', unit)) throw new Fail(422, `No resident has unit ${unit}. Check the number, or add the resident first.`);
+      // One meter of each kind per unit: a new number replaces the old meter, whose readings are kept.
+      statements.push(this.sql('UPDATE meters SET active = 0 WHERE unit = ? AND kind = ?', unit, kind), this.sql('INSERT INTO meters (unit, kind, number) VALUES (?,?,?) ON CONFLICT (unit, kind, number) DO UPDATE SET active = 1', unit, kind, number ?? 'Main'));
+      meter = await this.one('SELECT * FROM meters WHERE unit = ? AND kind = ? AND number = ?', unit, kind, number ?? 'Main');
+    }
+    for (const r of meter ? await this.all('SELECT read_on, value FROM readings WHERE meter_id = ?', meter.id) : []) {
+      if (r.read_on === on) throw new Fail(409, `Unit ${unit} already has a reading for that day.`);
+      if (r.read_on < on ? amount < r.value : amount > r.value) throw new Fail(422, `The reading for unit ${unit} does not fit: it was ${(r.value / 100).toFixed(2)} on ${r.read_on}.`);
+    }
+    statements.push(this.sql('INSERT INTO readings (meter_id, read_on, value, created_by) SELECT id, ?, ?, ? FROM meters WHERE unit = ? AND kind = ? AND active = 1', on, amount, admin, unit, kind));
+    return unit;
+  }
+  peopleOf(unit) { return this.all("SELECT id, first_name, last_name, relation FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", unit); }
+  async progress() {
+    const month = localDay().slice(0, 7);
+    const units = (await this.all('SELECT DISTINCT unit FROM users WHERE unit IS NOT NULL AND active = 1 ORDER BY CAST(unit AS INTEGER), unit')).map((r) => r.unit);
+    const out = { month, units: units.length };
+    for (const kind of ['electricity', 'water']) {
+      const read = new Set((await this.all('SELECT DISTINCT m.unit FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.kind = ? AND substr(r.read_on, 1, 7) = ?', kind, month)).map((r) => r.unit));
+      out[kind] = units.filter((u) => !read.has(u));
+    }
+    return out;
+  }
+
+  // ---------- requests ----------
+  async handle() {
+    if (!this.env.SETUP_KEY) throw new Fail(503, 'Online accounts are not open yet. For help, use the email addresses below.');
+    const { method } = this.request;
+    const path = this.url.pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
+    const m = path.match(/^(.*\/)(\d{1,9})(\/[a-z]+)?$/);
+    const id = m ? Number(m[2]) : 0;
+    const route = `${method} ${m ? `${m[1]}#${m[3] || ''}` : path}`;
+    if (this.url.protocol !== 'https:' && !this.env.INSECURE_HTTP_FOR_TESTS) throw new Fail(403, 'Please use https.');
+    let input = {};
+    let raw = null;
+    if (method === 'POST') {
+      // Other websites cannot add this header, so they cannot act as a signed-in person.
+      if (this.request.headers.get('X-FloraVillas') !== '1') throw new Fail(403, 'This request is not allowed.');
+      const upload = route === 'POST admin/bills/#/file';
+      const photo = route === 'POST admin/meter-photo';
+      if (upload || photo) await this.admin(); // before reading a large file
+      raw = new Uint8Array(await this.request.arrayBuffer());
+      // One D1 row holds at most 2 MB, so files are smaller here than on the live site.
+      if (upload && raw.length > 1900000) throw new Fail(413, raw.length > 5 * 1024 * 1024 ? 'The PDF is larger than 5 MB.' : 'The test site takes PDFs of up to 1.9 MB.');
+      if (!upload && raw.length > (photo ? 2600000 : 300000)) throw new Fail(413, photo ? 'The photo is too large.' : 'That is too much at once.');
+      if (!upload) {
+        try { input = JSON.parse(new TextDecoder().decode(raw)); } catch { input = null; }
+        if (input === null || typeof input !== 'object') throw new Fail(400, 'The request could not be read.');
+      }
+    } else if (method !== 'GET') throw new Fail(405, 'This request is not allowed.');
+    const run = routes[route];
+    if (!run) throw new Fail(404, 'Not found.');
+    const result = await run(this, input, id, raw);
+    return result instanceof Response ? result : json(200, result);
+  }
+}
+
+const noBill = 'That bill was not found.';
+const routes = {
+  async 'POST setup'(a, input) {
+    if (a.env.SETUP_KEY.length < 24) throw new Fail(403, 'Add a setup key of at least 24 characters to the config file first.');
+    if (await a.one("SELECT 1 AS x FROM users WHERE role = 'admin' LIMIT 1")) throw new Fail(403, 'Setup is already done.');
+    await a.countTry('setup');
+    if (typeof input.key !== 'string' || !await same(a.env.SETUP_KEY, input.key)) throw new Fail(403, 'The setup key is wrong.');
+    const p = person({ ...input, role: 'admin' });
+    const login = a.newLogin(p, await a.everyone());
+    const password = goodPassword(input.password, { login, email: p.email });
+    // Only if there is still no admin, in case two people press the button together.
+    const made = await a.run("INSERT INTO users (login, first_name, last_name, email, phone, role, unit, relation, password_hash, must_change, details_confirmed_at, unit_since, created_at) SELECT ?,?,?,?,?,'admin',?,?,?,0,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')", login, p.first_name, p.last_name, p.email, p.phone, p.unit, p.relation, await hashOf(password), now(), now(), now());
+    if (!made.meta.changes) throw new Fail(403, 'Setup is already done.');
+    await a.audit(null, 'first_admin', made.meta.last_row_id, login).run();
+    return { login };
+  },
+  async 'POST login'(a, input) {
+    const login = text(input, 'login', 'Login name', 190).toLowerCase();
+    await a.countTry(login);
+    const u = await a.one('SELECT * FROM users WHERE login = ?1 OR email = ?1 LIMIT 1', login);
+    const ok = await check(typeof input.password === 'string' ? input.password : '', u?.password_hash);
+    if (!u || !ok || !u.active) throw new Fail(401, 'The login name or password is not right.');
+    if (u.must_change && u.temp_expires < now()) throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
+    await a.env.DB.batch([a.sql('DELETE FROM login_attempts WHERE login = ?', login), a.sql('UPDATE users SET last_login_at = ? WHERE id = ?', now(), u.id)]);
+    await a.startSession(u);
+    return { user: own(u) };
+  },
+  async 'POST logout'(a) {
+    await a.run('DELETE FROM sessions WHERE token_hash = ?', await sha(a.token));
+    a.setCookie('', 0);
+    return { ok: true };
+  },
+  async 'GET me'(a) { return { user: own(await a.user(false)) }; },
+  async 'POST password'(a, input) {
+    const u = await a.user(false);
+    if (!u.must_change) {
+      await a.countTry(u.login);
+      if (typeof input.current !== 'string' || !await check(input.current, u.password_hash)) throw new Fail(422, 'Your current password is not right.');
+    }
+    const next = goodPassword(input.password, u);
+    if (await check(next, u.password_hash)) throw new Fail(422, 'Choose a password you have not used here yet.');
+    await a.env.DB.batch([
+      a.sql('UPDATE users SET password_hash = ?, must_change = 0, temp_expires = NULL WHERE id = ?', await hashOf(next), u.id),
+      a.sql('DELETE FROM sessions WHERE user_id = ?', u.id), a.sql('DELETE FROM login_attempts WHERE login = ?', u.login), a.audit(u.id, 'password_changed', u.id),
+    ]);
+    await a.startSession(u);
+    return { user: { ...own(u), must_change: false } };
+  },
+  async 'POST details'(a, input) {
+    const u = await a.user();
+    if (input.correct === true) await a.run('UPDATE users SET details_confirmed_at = ? WHERE id = ?', now(), u.id);
+    else {
+      const note = text(input, 'note', 'What is wrong', 1000);
+      if ((await a.one('SELECT COUNT(*) AS n FROM corrections WHERE user_id = ? AND done_at IS NULL', u.id)).n >= 5) throw new Fail(429, 'You already have open requests. The office will get to them.');
+      await a.run('INSERT INTO corrections (user_id, note, created_at) VALUES (?,?,?)', u.id, note, now());
+    }
+    return { ok: true };
+  },
+
+  // ---------- admin: people ----------
+  async 'GET admin/people'(a) {
+    await a.admin();
+    const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
+    return {
+      people: people.map((p) => ({ ...p, last_login_at: stamp(p.last_login_at), details_confirmed_at: stamp(p.details_confirmed_at) })),
+      corrections: (await a.all('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')).map((c) => ({ ...c, created_at: stamp(c.created_at) })),
+    };
+  },
+  async 'POST admin/people'(a, input) {
+    const admin = await a.admin();
+    const statements = [];
+    const slip = await a.newPerson(person(input), admin.id, await a.everyone(), statements);
+    await a.env.DB.batch(statements);
+    return { slips: [slip] };
+  },
+  async 'POST admin/import'(a, input) {
+    const admin = await a.admin();
+    if (Array.isArray(input.rows) && input.rows.length > 100) throw new Fail(422, 'Add at most 100 people at a time.');
+    const everyone = await a.everyone();
+    return { slips: await a.allOrNothing(input.rows, (row, statements) => {
+      const p = person(row);
+      if (p.role === 'admin') throw new Fail(422, 'Admins must be added one at a time.');
+      return a.newPerson(p, admin.id, everyone, statements);
+    }) };
+  },
+  async 'POST admin/people/#'(a, input, id) {
+    const admin = await a.admin();
+    const old = await a.find('users', id, 'That person was not found.');
+    const p = person(input);
+    a.unique(p, await a.everyone(), id);
+    if (id === admin.id && p.role !== 'admin') throw new Fail(422, 'You cannot remove your own admin access.');
+    const changed = Object.keys(p).filter((k) => p[k] !== old[k]);
+    if (changed.length) {
+      const s = [
+        a.sql('UPDATE users SET first_name=?, last_name=?, email=?, phone=?, role=?, unit=?, relation=?, details_confirmed_at=NULL, unit_since=? WHERE id=?', p.first_name, p.last_name, p.email, p.phone, p.role, p.unit, p.relation, p.unit === old.unit ? old.unit_since : now(), id),
+        a.audit(admin.id, 'details_changed', id, changed.join(', ')),
+      ];
+      if (p.role !== old.role) s.push(a.sql('DELETE FROM sessions WHERE user_id = ?', id));
+      await a.env.DB.batch(s);
+    }
+    return { ok: true };
+  },
+  async 'POST admin/people/#/reset'(a, input, id) {
+    const admin = await a.admin();
+    const u = await a.find('users', id, 'That person was not found.');
+    if (id === admin.id) throw new Fail(422, 'Change your own password on your account page.');
+    const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const picks = [];
+    while (picks.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) picks.push(letters[n % 31]); }
+    const temp = picks.join('').replace(/(.{4})(?=.)/g, '$1-');
+    await a.env.DB.batch([
+      a.sql('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', await hashTemp(temp), now() + TEMP_DAYS * DAY, id),
+      a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, u.email ?? u.login), a.audit(admin.id, 'password_reset', id),
+    ]);
+    return { slips: [{ name: `${u.first_name} ${u.last_name}`, unit: u.unit, login: u.login, password: temp, days: TEMP_DAYS }] };
+  },
+  async 'POST admin/people/#/active'(a, input, id) {
+    const admin = await a.admin();
+    await a.find('users', id, 'That person was not found.');
+    if (id === admin.id) throw new Fail(422, 'You cannot switch off your own login.');
+    const active = input.active === true;
+    await a.env.DB.batch([a.sql('UPDATE users SET active = ? WHERE id = ?', Number(active), id), a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.audit(admin.id, active ? 'login_on' : 'login_off', id)]);
+    return { ok: true };
+  },
+  async 'POST admin/corrections/#'(a, input, id) {
+    const admin = await a.admin();
+    await a.env.DB.batch([a.sql('UPDATE corrections SET done_at = ?, done_by = ? WHERE id = ? AND done_at IS NULL', now(), admin.id, id), a.audit(admin.id, 'correction_done', null, `request ${id}`)]);
+    return { ok: true };
+  },
+
+  // ---------- bills ----------
+  async 'GET bills'(a) {
+    const u = await a.user();
+    return { bills: (await a.all('SELECT * FROM bills WHERE user_id = ? ORDER BY period DESC, id DESC', u.id)).map(billRow) };
+  },
+  async 'GET bills/#/file'(a, input, id) {
+    const u = await a.user();
+    const b = await a.one('SELECT * FROM bills WHERE id = ?', id);
+    if (!b?.file || (b.user_id !== u.id && u.role !== 'admin')) throw new Fail(404, noBill);
+    const { data } = await a.one('SELECT data FROM files WHERE name = ?', b.file);
+    return file(data, 'application/pdf', { 'Content-Disposition': `attachment; filename="${`Flora-Villas-${b.title}-${b.period}`.replace(/[^A-Za-z0-9-]+/g, '-')}.pdf"` });
+  },
+  async 'GET admin/bills'(a) {
+    await a.admin();
+    const months = (await a.all('SELECT DISTINCT period FROM bills ORDER BY period DESC')).map((r) => r.period);
+    const wanted = a.url.searchParams.get('period');
+    const month = months.includes(wanted) ? wanted : months[0] ?? null;
+    const rows = await a.all('SELECT b.*, u.first_name, u.last_name, u.login FROM bills b JOIN users u ON u.id = b.user_id WHERE b.period = ? ORDER BY CAST(b.unit AS INTEGER), b.unit, b.id', month);
+    return { months, month, bills: rows.map((b) => ({ ...billRow(b), name: `${b.first_name} ${b.last_name}`, login: b.login })) };
+  },
+  async 'POST admin/bills'(a, input) {
+    const admin = await a.admin();
+    const title = text(input, 'title', 'Kind of bill', 60);
+    const period = text(input, 'period', 'Month', 7);
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(period)) throw new Fail(422, 'Choose a month.');
+    const due = day(input, 'due_on', 'Due date');
+    const active = (await a.everyone()).filter((u) => u.active);
+    const have = new Set((await a.all('SELECT user_id FROM bills WHERE period = ? AND title = ?', period, title)).map((b) => b.user_id));
+    const sent = await a.allOrNothing(input.rows, (row, statements) => {
+      const who = text(row, 'who', 'Login name or unit', 60);
+      let found = active.filter((u) => u.login === who.toLowerCase());
+      if (!found.length) found = active.filter((u) => u.unit === who.toUpperCase());
+      if (!found.length) throw new Fail(422, `Nobody with an active login matches "${who}".`);
+      if (found.length > 1) throw new Fail(422, `Unit ${who} has more than one person. Use a login name: ${found.map((u) => u.login).join(' or ')}.`);
+      const [to] = found;
+      const amount = cents(row);
+      if (have.has(to.id)) throw new Fail(409, `${to.first_name} ${to.last_name} already has "${title}" for ${period}.`);
+      have.add(to.id);
+      statements.push(a.sql('INSERT INTO bills (user_id, unit, title, period, amount_cents, due_on, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)', to.id, to.unit, title, period, amount, due, admin.id, now()), a.audit(admin.id, 'bill_sent', to.id, `${title} ${period}, ${amount} cents`));
+      return { who, user: to.id };
+    });
+    const ids = new Map((await a.all('SELECT id, user_id FROM bills WHERE period = ? AND title = ?', period, title)).map((b) => [b.user_id, b.id]));
+    return { sent: sent.map((s) => ({ who: s.who, id: ids.get(s.user) })) };
+  },
+  async 'POST admin/bills/#/file'(a, input, id, raw) {
+    const admin = await a.admin();
+    const b = await a.find('bills', id, noBill);
+    if (new TextDecoder().decode(raw.slice(0, 5)) !== '%PDF-') throw new Fail(422, 'Only PDF files can be added.');
+    const name = `${randomHex(16)}.pdf`;
+    await a.env.DB.batch([a.sql('INSERT INTO files (name, data) VALUES (?, ?)', name, raw.buffer), a.sql('UPDATE bills SET file = ? WHERE id = ?', name, id), a.sql('DELETE FROM files WHERE name = ?', b.file ?? ''), a.audit(admin.id, 'bill_file', b.user_id, `bill ${id}`)]);
+    return { ok: true };
+  },
+  async 'POST admin/bills/#/paid'(a, input, id) {
+    const admin = await a.admin();
+    const b = await a.find('bills', id, noBill);
+    const paid = input.paid === true;
+    await a.env.DB.batch([a.sql('UPDATE bills SET paid_at = ? WHERE id = ?', paid ? now() : null, id), a.audit(admin.id, paid ? 'bill_paid' : 'bill_unpaid', b.user_id, `bill ${id}`)]);
+    return { ok: true };
+  },
+  async 'POST admin/bills/#/withdraw'(a, input, id) {
+    const admin = await a.admin();
+    const b = await a.find('bills', id, noBill);
+    await a.env.DB.batch([a.sql('DELETE FROM bills WHERE id = ?', id), a.sql('DELETE FROM files WHERE name = ?', b.file ?? ''), a.audit(admin.id, 'bill_withdrawn', b.user_id, `bill ${id}, ${b.title} ${b.period}, ${b.amount_cents} cents`)]);
+    return { ok: true };
+  },
+
+  // ---------- meters ----------
+  async 'GET meters'(a) {
+    const u = await a.user();
+    return { meters: u.unit ? await a.metersOf(u.unit, u.unit_since ?? u.created_at) : [] };
+  },
+  async 'GET admin/meters'(a) {
+    await a.admin();
+    return { meters: (await a.metersOf(null, null)).map((m) => ({ ...m, readings: m.readings.slice(0, 2) })), progress: await a.progress() };
+  },
+  async 'POST admin/readings'(a, input) {
+    const admin = await a.admin();
+    const kind = choice(input, 'kind', 'Kind of meter', ['electricity', 'water'], '');
+    const on = day(input, 'read_on', 'Reading date');
+    if (on > localDay()) throw new Fail(422, 'The reading date is in the future.');
+    const seen = new Set();
+    const saved = await a.allOrNothing(input.rows, (row, statements) => a.reading(row, kind, on, input.new_meters === true, admin.id, statements, seen));
+    await a.audit(admin.id, 'readings_added', null, `${saved.length} ${kind} readings for ${on}`).run();
+    return { saved: saved.length };
+  },
+  async 'POST admin/readings/#/remove'(a, input, id) {
+    const admin = await a.admin();
+    const r = await a.one('SELECT r.*, m.unit, m.kind, p.file FROM readings r JOIN meters m ON m.id = r.meter_id LEFT JOIN reading_photos p ON p.reading_id = r.id WHERE r.id = ?', id);
+    if (!r) throw new Fail(404, 'That reading was not found.');
+    await a.env.DB.batch([a.sql('DELETE FROM reading_photos WHERE reading_id = ?', id), a.sql('DELETE FROM readings WHERE id = ?', id), a.sql('DELETE FROM files WHERE name = ?', r.file ?? ''), a.audit(admin.id, 'reading_removed', null, `unit ${r.unit} ${r.kind} ${r.value / 100} on ${r.read_on}`)]);
+    return { ok: true };
+  },
+  async 'GET admin/unit'(a) {
+    await a.admin();
+    const unit = unitNumber(a.url.searchParams.get('unit'));
+    return {
+      unit, people: (await a.peopleOf(unit)).map((p) => ({ name: `${p.first_name} ${p.last_name}`, relation: p.relation })),
+      meters: (await a.metersOf(unit, null)).filter((m) => m.active).map((m) => ({ kind: m.kind, number: m.number, last: m.readings[0] ?? null })),
+    };
+  },
+  async 'POST admin/meter-photo'(a, input) {
+    const admin = await a.admin();
+    const unit = unitNumber(input.unit);
+    const kind = choice(input, 'kind', 'Kind of meter', ['electricity', 'water'], '');
+    const taken = Number.isInteger(input.taken_at) ? input.taken_at : 0;
+    if (taken < now() - 45 * DAY || taken > now() + 600) throw new Fail(422, 'The time of the photo is not right. Check the clock on this phone, or take a new photo.');
+    const suggested = text(input, 'suggested', 'Suggested reading', 20, false);
+    const bytes = fromBase64(input.photo);
+    if (!bytes.length) throw new Fail(422, 'The photo is missing.');
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Fail(422, 'The photo could not be read. Take it again.');
+    const on = localDay(Math.min(taken, now()));
+    const name = `${randomHex(16)}.jpg`;
+    const statements = [];
+    await a.reading(input, kind, on, input.new_meters === true, admin.id, statements);
+    const owner = (await a.peopleOf(unit)).find((p) => p.relation === 'owner')?.id ?? null;
+    const which = 'SELECT r.id FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.unit = ? AND m.kind = ? AND m.active = 1 AND r.read_on = ?';
+    statements.push(
+      a.sql('INSERT INTO files (name, data) VALUES (?, ?)', name, bytes.buffer),
+      a.sql(`INSERT INTO reading_photos (reading_id, unit, owner_id, file, taken_at, suggested, created_by, created_at) VALUES ((${which}),?,?,?,?,?,?,?)`, unit, kind, on, unit, owner, name, taken, suggested, admin.id, now()),
+      a.audit(admin.id, 'reading_photo', owner, `unit ${unit}, ${kind}, ${on}`),
+    );
+    await a.env.DB.batch(statements);
+    return { id: (await a.one(which, unit, kind, on)).id };
+  },
+  async 'GET photos/#'(a, input, id) {
+    const u = await a.user();
+    const p = await a.one('SELECT * FROM reading_photos WHERE reading_id = ?', id);
+    let allowed = p && u.role === 'admin';
+    // Residents may open only the photos of readings they can see.
+    if (p && !allowed && u.unit === p.unit) allowed = (await a.metersOf(u.unit, u.unit_since ?? u.created_at)).some((m) => m.readings.some((r) => r.id === id));
+    if (!allowed) throw new Fail(404, 'That photo was not found.');
+    return file((await a.one('SELECT data FROM files WHERE name = ?', p.file)).data, 'image/jpeg', { 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  },
+
+  // ---------- moves ----------
+  async 'GET moves'(a) {
+    const u = await a.user();
+    return { moves: (await a.all('SELECT * FROM moves WHERE user_id = ? ORDER BY move_on DESC, id DESC LIMIT 50', u.id)).map(moveRow) };
+  },
+  async 'POST moves'(a, input) {
+    const u = await a.user();
+    if (!u.unit) throw new Fail(422, 'Your login is not linked to a unit. Ask the office to add it.');
+    const kind = choice(input, 'kind', 'Kind of move', ['in', 'out', 'furniture'], '');
+    const on = day(input, 'move_on', 'Date of the move');
+    const start = text(input, 'start_at', 'Start time', 5);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) throw new Fail(422, 'Start time is not valid.');
+    if (start < '08:00' || start >= '18:00') throw new Fail(422, 'Moves are only allowed between 8am and 6pm.');
+    const when = Date.parse(`${on}T${start}:00+02:00`) / 1000;
+    if (when < now() + 48 * 3600) throw new Fail(422, 'The office and security need this form at least 48 hours before the move. Choose a later time.');
+    if (when > now() + 366 * DAY) throw new Fail(422, 'Choose a date within the next year.');
+    // The unit and owner or tenant come from our records, never from the form.
+    const row = {
+      user_id: u.id, unit: u.unit, relation: u.relation ?? 'owner', kind, move_on: on, start_at: start,
+      email: emailOf(input), phone: text(input, 'phone', 'Phone number', 30), vehicle: text(input, 'vehicle', 'Vehicle registration', 20, false),
+      owner_name: text(input, 'owner_name', 'Name of the owner', 160), owner_phone: text(input, 'owner_phone', 'Phone number of the owner', 30),
+      agency: text(input, 'agency', 'Agency', 120, false), agent_name: text(input, 'agent_name', 'Letting agent', 160, false), agent_phone: text(input, 'agent_phone', 'Phone number of the agent', 30, false),
+      key_note: text(input, 'key_note', 'Remotes and keys', 500, false), intercom: Number(choice(input, 'intercom', 'Intercom app', ['yes', 'no'], '') === 'yes'),
+      signed_name: text(input, 'signed_name', 'Your full name', 160), created_at: now(),
+    };
+    if (input.vehicle_ok !== true) throw new Fail(422, 'Confirm that the vehicle is within the weight and height limits.');
+    if (input.rules_ok !== true) throw new Fail(422, 'Confirm that you have read the body corporate rules.');
+    const today = localDay();
+    if ((await a.one("SELECT COUNT(*) AS n FROM moves WHERE user_id = ? AND status IN ('waiting','approved') AND move_on >= ?", u.id, today)).n >= 5) throw new Fail(429, 'You already have five open moves. Cancel one first.');
+    // One statement checks and saves, so that two quick taps cannot send the same form twice.
+    const made = await a.run(`INSERT INTO moves (${Object.keys(row).join(', ')}) SELECT ${Object.keys(row).map(() => '?').join(',')} WHERE NOT EXISTS (SELECT 1 FROM moves WHERE user_id = ? AND kind = ? AND move_on = ? AND status IN ('waiting','approved'))`, ...Object.values(row), u.id, kind, on);
+    if (!made.meta.changes) throw new Fail(409, 'You already sent this form for that day.');
+    await a.audit(u.id, 'move_sent', u.id, `move ${made.meta.last_row_id}, ${kind} on ${on}`).run();
+    return { id: made.meta.last_row_id };
+  },
+  async 'POST moves/#/cancel'(a, input, id) {
+    const u = await a.user();
+    const done = await a.run("UPDATE moves SET status = 'cancelled' WHERE id = ? AND user_id = ? AND status IN ('waiting','approved')", id, u.id);
+    if (!done.meta.changes) throw new Fail(404, 'That move was not found, or it can no longer be cancelled.');
+    await a.audit(u.id, 'move_cancelled', u.id, `move ${id}`).run();
+    return { ok: true };
+  },
+  async 'GET admin/moves'(a) {
+    await a.admin();
+    return { moves: (await a.all('SELECT m.*, u.first_name, u.last_name FROM moves m JOIN users u ON u.id = m.user_id ORDER BY m.move_on DESC, m.start_at DESC LIMIT 300')).map((m) => ({ ...moveRow(m), name: `${m.first_name} ${m.last_name}` })) };
+  },
+  async 'POST admin/moves/#/decide'(a, input, id) {
+    const admin = await a.admin();
+    const m = await a.find('moves', id, 'That move was not found.');
+    const approve = input.approve === true;
+    const note = text(input, 'note', 'Reason', 500, !approve);
+    const agreed = m.relation === 'owner' || input.owner_agreed === true;
+    if (approve && !agreed) throw new Fail(422, 'This person is a tenant. Confirm that the owner has agreed first.');
+    const done = await a.run("UPDATE moves SET status = ?, office_note = ?, owner_agreed = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status IN ('waiting','approved')", approve ? 'approved' : 'declined', note, Number(agreed), admin.id, now(), id);
+    if (!done.meta.changes) throw new Fail(409, 'This move was already declined or cancelled.');
+    await a.audit(admin.id, approve ? 'move_approved' : 'move_declined', m.user_id, `move ${id}`).run();
+    return { ok: true };
+  },
+};
+
+const banner = '<p style="margin:0;padding:.5rem 1.25rem;background:#152736;color:#fff;text-align:center;font-size:.9375rem">Test site. Use made-up details only. The live site is floravillas.co.za.</p>';
+
+const respond = async (request, env) => {
+  const url = new URL(request.url);
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+    const api = new Api(request, env);
+    let res;
+    try { res = await api.handle(); } catch (e) {
+      if (e instanceof Fail) res = json(e.status, { error: e.message, ...e.extra });
+      else if (/UNIQUE constraint/.test(e.message)) res = json(409, { error: 'Someone saved the same thing a moment ago. Reload the page and check.' });
+      else {
+        console.error('floravillas:', e.message, e.stack);
+        res = json(500, { error: 'Something went wrong on our side. Please try again.' });
+      }
+    }
+    for (const c of api.cookies) res.headers.append('Set-Cookie', c);
+    return res;
+  }
+  if (url.protocol === 'http:' && !env.INSECURE_HTTP_FOR_TESTS) return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
+  if (url.pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
+  if (url.pathname.startsWith('/.')) return new Response('Not found', { status: 404 });
+  if (url.pathname === '/index.html') return Response.redirect(`${url.origin}/`, 301);
+  if (url.pathname === '/') url.pathname = '/index.html';
+  const res = await env.ASSETS.fetch(new Request(url, request));
+  const page = new Response(res.body, res);
+  page.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  page.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  page.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (!/text\/html/.test(page.headers.get('Content-Type') || '')) return page;
+  return new HTMLRewriter().on('body', { element(e) { e.prepend(banner, { html: true }); } }).transform(page);
+};
+export default { fetch: respond };
