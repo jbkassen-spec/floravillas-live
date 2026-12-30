@@ -36,14 +36,15 @@ function photo(mixed $base64): string
     return $bytes;
 }
 
-/** Which units have been read this month, for the dashboard. */
+/** Which units have been read in this round, for the dashboard. */
 function monthProgress(): array
 {
-    $month = gmdate('Y-m', time() + 2 * 3600);
+    $month = currentRound();
+    [$from, $to] = round_of($month);
     $units = q('SELECT DISTINCT unit FROM users WHERE unit IS NOT NULL AND active = 1 ORDER BY CAST(unit AS UNSIGNED), unit')->fetchAll(PDO::FETCH_COLUMN);
     $out = ['month' => $month, 'units' => count($units)];
     foreach (['electricity', 'water'] as $kind) {
-        $read = q('SELECT DISTINCT m.unit FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.kind = ? AND r.read_on >= ? AND r.read_on < ?', [$kind, "$month-01", gmdate('Y-m-01', strtotime("$month-15 +1 month"))])->fetchAll(PDO::FETCH_COLUMN);
+        $read = q('SELECT DISTINCT m.unit FROM readings r JOIN meters m ON m.id = r.meter_id WHERE m.kind = ? AND r.read_on >= ? AND r.read_on < ?', [$kind, $from, $to])->fetchAll(PDO::FETCH_COLUMN);
         $out[$kind] = array_values(array_diff($units, $read));
     }
     return $out;
@@ -54,13 +55,14 @@ function photoRoutes(string $route, int $id, array $in): void
     switch ($route) {
         case 'GET admin/unit':
             // Shown before saving, so that the reader can see whose meter this is.
-            requireAdmin();
+            $viewer = requireRole('admin', 'reader');
             $unit = unitNumber($_GET['unit'] ?? null);
-            $people = array_map(fn ($p) => ['name' => "{$p['first_name']} {$p['last_name']}", 'relation' => $p['relation']], peopleOf($unit));
-            send(200, ['unit' => $unit, 'people' => $people, 'meters' => array_values(array_map(fn ($m) => ['kind' => $m['kind'], 'number' => $m['number'], 'last' => $m['readings'][0] ?? null], array_filter(metersOf($unit, null), fn ($m) => $m['active'])))]);
+            $found = peopleOf($unit);
+            $people = $viewer['role'] === 'reader' ? [] : array_map(fn ($p) => ['name' => "{$p['first_name']} {$p['last_name']}", 'relation' => $p['relation']], $found);
+            send(200, ['unit' => $unit, 'known' => $found !== [], 'people' => $people, 'meters' => array_values(array_map(fn ($m) => ['kind' => $m['kind'], 'number' => $m['number'], 'last' => $m['readings'][0] ?? null], array_filter(metersOf($unit, null), fn ($m) => $m['active'])))]);
 
         case 'POST admin/meter-photo':
-            $admin = requireAdmin();
+            $admin = requireRole('admin', 'reader');
             $unit = unitNumber($in['unit'] ?? null);
             $kind = choice($in, 'kind', 'Kind of meter', ['electricity', 'water'], '');
             $taken = is_int($in['taken_at'] ?? null) ? $in['taken_at'] : 0;
@@ -91,7 +93,7 @@ function photoRoutes(string $route, int $id, array $in): void
         case 'GET photos/#':
             $u = requireUser();
             $p = q('SELECT * FROM reading_photos WHERE reading_id = ?', [$id])->fetch();
-            $allowed = $p && $u['role'] === 'admin';
+            $allowed = $p && in_array($u['role'], ['admin', 'shareholder', 'reader'], true);
             if ($p && !$allowed && $u['unit'] === $p['unit']) {
                 // Residents may open only the photos of readings they can see.
                 $since = q('SELECT since FROM stays WHERE user_id = ?', [$u['id']])->fetchColumn() ?: $u['created_at'];

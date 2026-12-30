@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS users (
   INDEX (unit)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- A meter reader can only read meters.
+ALTER TABLE users MODIFY role ENUM('resident','shareholder','admin','reader') NOT NULL DEFAULT 'resident';
+
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash CHAR(64) PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,

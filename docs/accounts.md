@@ -9,6 +9,25 @@ Admins create every login. There is no sign-up. All data is in a MySQL database 
 3. The person signs in, chooses their own password, then confirms their details or says what is wrong.
 4. If someone forgets their password, an admin taps New password and hands over a new slip.
 
+## Who can do what
+
+| Access | Sees | Can change |
+|---|---|---|
+| Resident | Their own bills, meters, moves and details | Their own password, details check and moving form |
+| Shareholder | Every portfolio, bill, meter, move and report. No phone numbers, emails or login names | Nothing |
+| Meter reader | Meters only, without names | Adds readings with a photo |
+| Admin or trustee | Everything | Everything |
+
+Owning a unit does not give shareholder access by itself. An admin chooses it for each person, because it shows what every household owes.
+
+## The month, step by step
+
+1. **Around the 22nd:** the meter reader signs in, opens Read a meter, and photographs each meter. The Meters page shows which units are left.
+2. **When all are read:** an admin opens Meter report, looks at the units marked to check, and taps Download for Trafalgar. The file opens in Excel. The site does not email it.
+3. **When Trafalgar raises the statements:** an admin adds them on the Bills page, with a PDF for each unit.
+
+Readings from the 15th to the 14th of the next month count for that month, so a late reading still lands in the right report. The report shows how much was used. It does not work out charges.
+
 ## Bills
 
 On the Bills page, choose the kind of bill, the month and the due date. Then paste one line per bill: unit number or login name, and the amount.

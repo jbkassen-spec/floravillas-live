@@ -1,0 +1,22 @@
+---
+import Page from '../layouts/Page.astro';
+import AdminHead from '../components/AdminHead.astro';
+---
+<Page title="Meter report, Flora Villas admin" description="Monthly meter report for Flora Villas." noindex>
+  <section class="wrap block first account" id="admin-report">
+    <p class="muted" id="loading">Loading the report.</p>
+    <div id="page" hidden>
+      <AdminHead here="admin-report.html" title="Meter report" />
+      <div class="tools">
+        <a class="button edit" id="download" href="#">Download for Trafalgar</a>
+        <label for="month">Month</label>
+        <select id="month"></select>
+      </div>
+      <p id="report-sum" class="lead"></p>
+      <label class="tick"><input type="checkbox" id="only-notes" /> Only units to check</label>
+      <div id="report"></div>
+      <p class="muted note">Meters are read around the 22nd. Readings from the 15th to the 14th of the next month count for this month.</p>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

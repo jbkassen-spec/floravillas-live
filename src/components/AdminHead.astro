@@ -1,6 +1,7 @@
 ---
 const { here, title } = Astro.props;
-const pages = [['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters'], ['admin-moves.html', 'Moves'], ['account.html', 'My account']];
+// The server decides what each login may open. "reader" only keeps the menu short for the meter reader.
+const pages = [['admin-overview.html', 'Overview'], ['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters', true], ['admin-report.html', 'Meter report'], ['admin-moves.html', 'Moves'], ['account.html', 'My account', true]];
 ---
 <div class="head"><h1>{title}</h1><button class="button quiet" type="button" data-sign-out>Sign out</button></div>
-<nav class="subnav" aria-label="Admin">{pages.map(([href, label]) => <a {href} aria-current={href === here ? 'page' : undefined}>{label}</a>)}</nav>
+<nav class="subnav" aria-label="Admin">{pages.map(([href, label, reader]) => <a {href} class={reader ? undefined : 'not-reader'} aria-current={href === here ? 'page' : undefined}>{label}</a>)}</nav>

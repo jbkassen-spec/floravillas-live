@@ -1,0 +1,20 @@
+---
+import Page from '../layouts/Page.astro';
+import AdminHead from '../components/AdminHead.astro';
+---
+<Page title="Overview, Flora Villas admin" description="Overview of portfolios and finances at Flora Villas." noindex>
+  <section class="wrap block first account" id="admin-overview">
+    <p class="muted" id="loading">Loading the overview.</p>
+    <div id="page" hidden>
+      <AdminHead here="admin-overview.html" title="Overview" />
+      <dl id="figures" class="figures"></dl>
+      <section class="part"><h2>Bills by month</h2><div id="months"></div></section>
+      <section class="part">
+        <div class="tools"><h2>Portfolios</h2><label for="find">Find</label><input id="find" type="search" placeholder="Unit or name" autocomplete="off" /></div>
+        <label class="tick"><input type="checkbox" id="owing" /> Only units that owe</label>
+        <ul id="unit-list" class="people"></ul>
+      </section>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

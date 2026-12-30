@@ -70,8 +70,10 @@ test('replies never contain password hashes', async () => {
 test('residents and shareholders cannot use any admin request', async () => {
   const r = await resident({ first_name: 'Sipho', last_name: 'Dube', unit: '12', relation: 'tenant' });
   const s = await resident({ first_name: 'Share', last_name: 'Holder', role: 'shareholder' });
+  assert.equal((await r.v.call('admin/people')).status, 403);
+  assert.equal((await fresh().call('admin/people')).status, 401);
   for (const { v } of [r, s, { v: fresh() }]) {
-    for (const [path, body] of [['admin/people'], ['admin/people', thandi], ['admin/import', { rows: [thandi] }], ['admin/people/1', { ...thandi, role: 'admin' }], ['admin/people/1/reset', {}], ['admin/people/1/active', { active: false }], ['admin/corrections/1', {}]]) {
+    for (const [path, body] of [['admin/people', thandi], ['admin/import', { rows: [thandi] }], ['admin/people/1', { ...thandi, role: 'admin' }], ['admin/people/1/reset', {}], ['admin/people/1/active', { active: false }], ['admin/corrections/1', {}]]) {
       assert.ok([401, 403].includes((await v.call(path, body)).status), path);
     }
   }
@@ -169,9 +171,11 @@ test('bills reach only the right person, with their PDF', async () => {
   assert.equal((await admin.call(`admin/bills/${id}/file`, pdf)).status, 200);
   const got = await anna.v.call(`bills/${id}/file`);
   assert.deepEqual([got.status, got.type, got.body.equals(pdf)], [200, 'application/pdf', true]);
-  for (const v of [ben.v, share.v]) assert.equal((await v.call(`bills/${id}/file`)).status, 404, 'other people cannot open it');
+  assert.equal((await ben.v.call(`bills/${id}/file`)).status, 404, 'other people cannot open it');
+  assert.equal((await share.v.call(`bills/${id}/file`)).status, 200, 'shareholders may see all finances');
+  for (const path of ['admin/bills', 'admin/meters', 'admin/overview', 'admin/report', 'admin/portfolio?unit=130']) assert.equal((await anna.v.call(path)).status, 403, path);
   assert.equal((await fresh().call(`bills/${id}/file`)).status, 401);
-  for (const v of [anna.v, share.v]) for (const [path, body] of [['admin/bills'], ['admin/bills', {}], ['admin/meters'], ['admin/readings', {}], [`admin/bills/${id}/file`, pdf], [`admin/bills/${id}/paid`, { paid: true }], [`admin/bills/${id}/withdraw`, {}], ['admin/readings/1/remove', {}]]) assert.equal((await v.call(path, body)).status, 403, path);
+  for (const v of [anna.v, share.v]) for (const [path, body] of [['admin/bills', {}], ['admin/readings', {}], [`admin/bills/${id}/file`, pdf], [`admin/bills/${id}/paid`, { paid: true }], [`admin/bills/${id}/withdraw`, {}], ['admin/readings/1/remove', {}]]) assert.equal((await v.call(path, body)).status, 403, path);
 });
 
 test('bills are never sent twice, and one bad line sends none', async () => {
@@ -279,7 +283,7 @@ const snap = (more) => admin.call('admin/meter-photo', { unit: '201', kind: 'wat
 test('a meter photo is stored with its reading, date and owner', async () => {
   const unit = (await admin.call('admin/unit?unit=201')).body;
   assert.deepEqual(unit.people, [{ name: 'Anna Owner', relation: 'owner' }]);
-  assert.deepEqual((await admin.call('admin/unit?unit=777')).body.people, []);
+  assert.deepEqual((await admin.call('admin/unit?unit=777')).body, { unit: '777', known: false, people: [], meters: [] });
   for (const [bad, reason] of [[{ photo: '' }, /photo is missing/], [{ photo: Buffer.from('<?php echo 1;').toString('base64') }, /could not be read/], [{ taken_at: now() + 86400 }, /time of the photo/], [{ taken_at: '1' }, /time of the photo/], [{ unit: '777' }, /No resident has unit 777/], [{ value: 'x' }, /not a number/], [{ new_meters: false }, /Tick the box/]]) {
     const r = await snap(bad);
     assert.equal(r.status, 422, JSON.stringify(bad).slice(0, 60));
@@ -299,6 +303,59 @@ test('a meter photo is stored with its reading, date and owner', async () => {
   for (const path of ['admin/unit?unit=201', 'admin/meter-photo']) assert.equal((await anna.v.call(path, path.includes('photo') ? {} : undefined)).status, 403);
   await admin.call(`admin/readings/${saved.body.id}/remove`, {});
   assert.equal((await admin.call(`photos/${saved.body.id}`)).status, 404, 'removing the reading removes the photo');
+});
+
+test('the meter reader can read meters and nothing else', async () => {
+  const chad = await resident({ first_name: 'Chad', last_name: 'Reader', role: 'reader' });
+  const unit = (await chad.v.call('admin/unit?unit=201')).body;
+  assert.deepEqual([unit.known, unit.people], [true, []], 'he does not see who lives there');
+  const saved = await chad.v.call('admin/meter-photo', { unit: '201', kind: 'water', value: '20', number: 'W2', new_meters: true, taken_at: now(), photo: jpeg });
+  assert.equal(saved.status, 200);
+  assert.equal((await chad.v.call(`photos/${saved.body.id}`)).status, 200);
+  const list = await chad.v.call('admin/meters');
+  assert.ok(list.status === 200 && !JSON.stringify(list.body).includes('Anna'), 'no names in the list');
+  for (const [path, body] of [['admin/people'], ['admin/bills'], ['admin/overview'], ['admin/portfolio?unit=201'], ['admin/moves'], ['admin/report'], ['admin/report/csv'], ['admin/readings', {}], ['admin/people', thandi], [`admin/readings/${saved.body.id}/remove`, {}]]) assert.equal((await chad.v.call(path, body)).status, 403, path);
+});
+
+test('shareholders see every portfolio and all finances, without contact details, and change nothing', async () => {
+  const s = await resident({ first_name: 'Portia', last_name: 'Folio', role: 'shareholder' });
+  const { body } = await s.v.call('admin/overview');
+  assert.equal(body.units_total, 132);
+  const u201 = body.units.find((u) => u.unit === '201');
+  assert.deepEqual([u201.people[0].name, u201.unpaid], ['Anna Owner', 170000]);
+  assert.ok(body.unpaid >= 170000 && body.months.some((m) => m.period === '2026-12' && m.billed >= 170000));
+  const folio = await s.v.call('admin/portfolio?unit=201');
+  assert.deepEqual([folio.status, folio.body.bills[0].cents, folio.body.meters.length > 0, folio.body.moves.length > 0], [200, 170000, true, true]);
+  for (const path of ['admin/people', 'admin/portfolio?unit=130', 'admin/moves', 'admin/bills']) {
+    const r = await s.v.call(path);
+    assert.equal(r.status, 200, path);
+    assert.ok(!/@example\.com|08[23] 000 0000|"login"/.test(JSON.stringify(r.body)), `${path} has no contact details`);
+  }
+  assert.ok(/thandi@example\.com/.test(JSON.stringify((await admin.call('admin/portfolio?unit=130')).body)), 'admins do see them');
+  const { id } = folio.body.bills[0];
+  for (const [path, body2] of [[`admin/bills/${id}/paid`, { paid: true }], [`admin/bills/${id}/withdraw`, {}], ['admin/bills', {}], ['admin/meter-photo', {}], ['admin/moves/1/decide', { approve: true }], ['admin/people', thandi], ['admin/report/csv']]) assert.equal((await s.v.call(path, body2)).status, 403, path);
+});
+
+test('the monthly report works out what each unit used between rounds', async () => {
+  await resident({ first_name: '=SUM(A1)', last_name: 'Rita', unit: '301' });
+  const at = (read_on, value, more) => admin.call('admin/readings', { kind: 'electricity', read_on, rows: [{ unit: '301', value, ...more }], new_meters: true });
+  for (const [on, value] of [['2026-07-22', '1000'], ['2026-08-22', '1100'], ['2026-09-24', '1500.5']]) assert.equal((await at(on, value)).status, 200);
+  const line = async (month) => (await admin.call(`admin/report?month=${month}`)).body.rows.find((r) => r.unit === '301').electricity;
+  assert.deepEqual(await line('2026-08'), { previous: '1000.00', current: '1100.00', read_on: '2026-08-22', used: '100.00', note: '' });
+  assert.deepEqual(await line('2026-09'), { previous: '1100.00', current: '1500.50', read_on: '2026-09-24', used: '400.50', note: 'More than double the last round' });
+  assert.equal((await line('2026-07')).note, 'New meter or first reading');
+  assert.deepEqual([(await line('2026-10')).used, (await line('2026-10')).note], [null, 'Not read']);
+  // A meter is replaced: the use on both meters counts.
+  await at('2026-10-10', '1510.5');
+  await at('2026-10-10', '3', { number: 'NEW' });
+  await at('2026-10-22', '23');
+  const oct = await line('2026-10');
+  assert.deepEqual([oct.current, oct.used], ['23.00', '20.00']);
+  assert.equal((await line('2026-09')).used, '410.50', 'the last reading of the old meter closes its round');
+  const csv = await admin.call('admin/report/csv?month=2026-09');
+  assert.match(csv.type, /text\/csv/);
+  const row = csv.body.toString().split('\r\n').find((l) => l.startsWith('"301"'));
+  assert.ok(row.startsWith(`"301","'=SUM(A1) Rita",`) && row.includes('"410.50","2026-10-10"'), row); // a name cannot run as a formula
 });
 
 test('guessing is blocked, even with many tries at once', async () => {

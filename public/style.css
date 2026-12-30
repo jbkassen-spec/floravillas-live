@@ -273,6 +273,17 @@ dt { font-weight: 500; }
 #progress h2 { font-size: var(--t-lead); }
 #progress p { margin-block-end: 0; }
 .people .proof { flex: 1 0 100%; font-size: var(--t-small); }
+body:not([data-role="admin"]) .edit, body[data-role="shareholder"] .reads, body[data-role="reader"] .not-reader { display: none !important; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--s3); margin-block-end: var(--s5); }
+.figures > div, .figures > div:first-child { display: block; padding: 0; border: 0; }
+.figures dt { color: var(--muted); font-weight: 400; }
+.figures dd { font-size: var(--t-title); font-weight: 500; line-height: 1.2; }
+.account .tick { display: flex; align-items: center; gap: var(--s1); margin-block-end: var(--s2); }
+.account .tick input { width: 1.25rem; height: 1.25rem; flex: none; }
+.tools h2 { margin: 0; }
+.people .amount { text-align: end; }
+#report-sum { margin-block-end: var(--s3); }
+#report td:first-child { white-space: nowrap; }
 .notice { padding: var(--s3); background: var(--tint); border-radius: 4px; }
 .notice p { margin-block-end: var(--s2); }
 .password-box { margin-block-start: var(--s4); }
@@ -354,6 +365,7 @@ dt { font-weight: 500; }
   td { display: grid; grid-template-columns: 5.5rem 1fr; padding: 0.125rem 0; border: 0; }
   td::before { content: attr(data-l); color: var(--muted); }
   .people .row-actions { justify-content: flex-start; }
+  .people .amount { text-align: start; }
   .tools label { margin-inline-start: 0; }
   .foot nav { margin-inline-start: 0; }
   .reel figure { flex-basis: 90%; }
