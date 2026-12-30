@@ -86,3 +86,7 @@ test('no placeholders remain, and resident-only addresses stay on the residents 
 test('unit slugs match the pattern the deploy step cleans up', () => {
   for (const u of units) assert.match(u.slug, /^unit-|-unit$/);
 });
+
+test('the server is told to use index.html as the home page', () => {
+  assert.match(read('.htaccess'), /^DirectoryIndex index\.html$/m);
+});
