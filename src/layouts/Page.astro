@@ -3,13 +3,13 @@ import Logo from '../components/Logo.astro';
 import Email from '../components/Email.astro';
 import Photo from '../components/Photo.astro';
 import { site } from '../data/site.js';
-const { title, description, noindex = false, image = 'img/share.jpg', ld, crumbs = [], cover, portal } = Astro.props;
+const { title, description, noindex = false, image = 'img/share.jpg', imageAlt = 'The pool and garden at Flora Villas', ld, crumbs = [], cover, portal } = Astro.props;
 const here = Astro.url.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
 const live = Boolean(Astro.site);
 const canonical = live && new URL(here === 'index' ? './' : `${here}.html`, Astro.site).href;
 const url = (path) => new URL(path, Astro.site).href;
 const menu = [['./#about', 'About'], ['./#shared', 'Shared areas'], ['./#location', 'Location'], ['contact.html', 'Contact']];
-const nav = [['units.html', 'Units for sale'], ...menu];
+const nav = [['units.html', 'Units for sale'], ['./#about', 'About'], ['florida-roodepoort.html', 'Living in Florida'], ['buying-an-apartment.html', 'Buying guide'], ['contact.html', 'Contact']];
 // Signed-in pages have their own menu. The server decides what each login may open; "reader" only keeps the menu short for the meter reader.
 const portals = {
   staff: [['admin-overview.html', 'Overview'], ['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters', true], ['admin-report.html', 'Meter report'], ['admin-moves.html', 'Moves'], ['account.html', 'My account', true]],
@@ -45,9 +45,14 @@ const graph = live ? [
   <meta property="og:description" content={description} />
   {live && !noindex && <meta property="og:url" content={canonical} />}
   {live && <meta property="og:image" content={url(image)} />}
+  {live && <meta property="og:image:width" content="1200" />}
+  {live && <meta property="og:image:height" content="630" />}
+  {live && <meta property="og:image:alt" content={imageAlt} />}
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
   <script is:inline>try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>

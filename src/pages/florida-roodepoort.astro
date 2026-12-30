@@ -1,0 +1,58 @@
+---
+import Page from '../layouts/Page.astro';
+import Crumbs from '../components/Crumbs.astro';
+import { site } from '../data/site.js';
+const trail = [['Living in Florida, Roodepoort', 'florida-roodepoort.html']];
+// Straight-line distances from the complex, from map coordinates.
+const schools = [
+  ['Florida Park High School', 'Public high school', '22 Petunia Street, Florida Park', '1.0 km'],
+  ['Florida Primary School', 'Public primary school', '28 Rose Street, Florida', '1.2 km'],
+  ['St Catherine’s Convent School', 'Private combined school', 'The Highway and 9th Avenue, Florida', '1.8 km'],
+  ['Hoërskool Florida', 'Public high school', '276 Louis Botha Avenue, Florida Hills', '1.8 km'],
+  ['Laerskool Florida', 'Public primary school', '9th Avenue, Florida', '1.9 km'],
+];
+const places = [
+  ['Florida Lake', '600 m', 'Bird sanctuary, Olympic-size swimming pool, putt-putt and an adventure park.'],
+  ['Florida Lake Plaza', '1.5 km', 'Shops on Christiaan de Wet Road.'],
+  ['Flora Centre', '2.3 km', 'Pick n Pay, banks and clothing stores on Ontdekkers Road.'],
+  ['Florida Junction', '2.8 km', 'Shopping centre on Ontdekkers Road.'],
+  ['Life Flora Hospital', '2.8 km', 'Private hospital with 333 beds, in Floracliffe.'],
+];
+const ld = (url) => [{
+  '@type': 'WebPage',
+  name: 'Living in Florida, Roodepoort',
+  url: url('florida-roodepoort.html'),
+  dateModified: site.updated.guides,
+  inLanguage: 'en-ZA',
+  isPartOf: { '@id': url('./#website') },
+  about: { '@type': 'Place', name: 'Florida, Roodepoort', address: { '@type': 'PostalAddress', addressLocality: 'Roodepoort', addressRegion: 'Gauteng', postalCode: '1710', addressCountry: 'ZA' } },
+}];
+---
+<Page cover="b23" {ld} crumbs={trail} title="Living in Florida, Roodepoort: schools, shops and Florida Lake" description="What is near Flora Villas in Florida, Roodepoort: Florida Lake 600 m away, five schools within 2 km, shopping on Ontdekkers Road and Life Flora Hospital.">
+  <article class="wrap block first sheet guide">
+    <Crumbs {trail} />
+    <h1>Living in Florida, Roodepoort</h1>
+    <p class="lead">Florida is a suburb of Roodepoort, on the west side of Johannesburg. Flora Villas is on the corner of Hull Street and 1st Avenue, 600 m from Florida Lake.</p>
+
+    <h2>Florida Lake</h2>
+    <p>Florida Lake has a bird sanctuary with plenty of waterfowl, an Olympic-size swimming pool, a putt-putt course, an adventure park for children and lapas you can book for a group. It is liveliest on weekends and public holidays.</p>
+    <p>The City of Johannesburg also upgraded Florida Park in 2024, with new play equipment, an outdoor gym, a renovated lapa and more braai spots.</p>
+
+    <h2>Schools near Flora Villas</h2>
+    <table>
+      <thead><tr><th scope="col">School</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Distance</th></tr></thead>
+      <tbody>{schools.map(([name, type, address, km]) => <tr><td data-l="School"><strong>{name}</strong></td><td data-l="Type">{type}</td><td data-l="Address">{address}</td><td data-l="Distance">{km}</td></tr>)}</tbody>
+    </table>
+    <p class="after">A short distance does not guarantee a place. Ask the school about admissions and its language of teaching.</p>
+
+    <h2>Shops, health and days out</h2>
+    <dl>{places.map(([name, km, text]) => <div><dt>{name}, {km}</dt><dd>{text}</dd></div>)}</dl>
+    <p class="muted note">Distances are in a straight line from Flora Villas.</p>
+
+    <h2>Getting around</h2>
+    <p>Ontdekkers Road and Main Reef Road are the main routes through the area. They link Florida with Roodepoort, Discovery, Constantia Kloof and the Johannesburg city centre.</p>
+
+    <h2>See the complex</h2>
+    <p><a href="units.html">Apartments for sale at Flora Villas</a>, <a href="buying-an-apartment.html">how buying works</a>, or <a href="contact.html">the map and directions</a>.</p>
+  </article>
+</Page>

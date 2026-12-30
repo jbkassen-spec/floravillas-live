@@ -131,3 +131,16 @@ test('signed-in pages have their own menu and a way to sign out, and public page
   }
   assert.ok(header('admin.html').includes('admin-overview.html') && header('moving.html').includes('account.html#bills-title'));
 });
+
+test('search engines get dated pages, described photos, one address, and links between related pages', () => {
+  const xml = read('sitemap.xml');
+  assert.equal((xml.match(/<url>/g) || []).length, (xml.match(/<lastmod>\d{4}-\d\d-\d\d</g) || []).length);
+  for (const [, src] of xml.matchAll(/<image:loc>https:\/\/floravillas\.co\.za\/([^<]+)</g)) assert.ok(existsSync(new URL(src, dist)), src);
+  for (const page of pages.filter((p) => !hidden.includes(p))) {
+    const html = read(page);
+    assert.ok(existsSync(new URL(html.match(/og:image" content="https:\/\/floravillas\.co\.za\/([^"]+)"/)[1], dist)), page);
+    for (const guide of ['florida-roodepoort.html', 'buying-an-apartment.html']) assert.ok(html.includes(`href="${guide}"`), `${page} links to ${guide}`);
+  }
+  assert.match(read('index.html'), /<h1[^>]*>Flora Villas: two-bedroom apartments in Florida, Roodepoort<\/h1>/);
+  assert.match(read('.htaccess'), /RewriteCond %\{HTTP_HOST\} \^www/);
+});

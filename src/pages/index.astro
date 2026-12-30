@@ -5,6 +5,7 @@ import UnitTile from '../components/UnitTile.astro';
 import units from '../data/units.json';
 import { inOrder, lowestPrice, rand } from '../data/format.js';
 import { site } from '../data/site.js';
+import { photoPath } from '../data/pages.js';
 
 const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const forSale = inOrder(units).filter((u) => u.status === 'For sale');
@@ -23,7 +24,7 @@ const shared = [
 // Straight-line distances from the complex, from map coordinates.
 const nearby = [
   ['Florida Lake', '600 m', 'Bird sanctuary, swimming pool, putt-putt and an adventure park.'],
-  ['Florida Primary School', '1.1 km', 'On Rose Street.'],
+  ['Florida Primary School', '1.2 km', 'On Rose Street.'],
   ['Florida Lake Plaza', '1.5 km', 'Shops on Christiaan de Wet Road.'],
   ['Flora Centre', '2.3 km', 'Pick n Pay, banks and clothing stores on Ontdekkers Road.'],
   ['Florida Junction', '2.8 km', 'Shopping centre on Ontdekkers Road.'],
@@ -33,37 +34,45 @@ const questions = [
   ['How much are the levies?', `Advertised levies run from ${rand(Math.min(...levies))} to ${rand(Math.max(...levies))} a month. They differ by unit, so ask the agency for a recent levy statement.`],
   ['Will I pay transfer duty?', `Not at these prices. SARS charges no transfer duty on homes up to ${rand(1210000)}. You still pay the attorney’s transfer costs, and bond costs if you use one.`],
   ['Can I keep a pet?', 'At least one unit is advertised as no pets. Ask for the complex’s conduct rules before you make an offer.'],
+  ['Can I rent at Flora Villas?', 'Some owners let their apartments, usually through a rental agency. This site lists only units for sale, so look for Flora Villas under Florida or Florida Lake on the property portals.'],
   ['How do I view a unit?', 'Open the unit and follow the link to its advert. The selling agency will arrange a time with you.'],
 ];
 const ld = (url) => [
-  { '@type': 'WebSite', name: 'Flora Villas', url: url('./'), inLanguage: 'en-ZA' },
+  { '@type': 'WebSite', '@id': url('./#website'), name: 'Flora Villas', alternateName: ['FloraVillas', 'Flora Villas Roodepoort'], url: url('./'), inLanguage: 'en-ZA', about: { '@id': url('./#complex') } },
   {
     '@type': 'ApartmentComplex',
+    '@id': url('./#complex'),
     name: 'Flora Villas',
+    alternateName: 'FloraVillas',
+    description: `A secure garden complex of ${site.units} apartments near Florida Lake in Florida, Roodepoort, with a pool, playground, thatched lapa and braai area.`,
+    logo: url('icon-192.png'),
+    numberOfAccommodationUnits: { '@type': 'QuantitativeValue', value: site.units },
+    sameAs: [site.mapListing],
     url: url('./'),
-    image: ['b01', 'b17', 'b19'].map((id) => url(`img/${id}-1400.webp`)),
+    image: ['b01', 'b17', 'b19', 'b21'].map((id) => url(photoPath(id))),
     email: site.email.general,
     telephone: site.phoneHref.slice(4),
     address: { '@type': 'PostalAddress', streetAddress: '1 Hull Street', addressLocality: 'Florida, Roodepoort', addressRegion: 'Gauteng', postalCode: '1710', addressCountry: 'ZA' },
     geo: { '@type': 'GeoCoordinates', ...site.geo },
-    hasMap: site.mapUrl,
+    hasMap: site.mapListing,
     amenityFeature: [...shared.map(([name]) => name), '24-hour security'].map((name) => ({ '@type': 'LocationFeatureSpecification', name, value: true })),
   },
 ];
 ---
-<Page {ld} title="Flora Villas: two-bedroom apartments in Florida, Roodepoort" description={`Flora Villas is a secure garden complex near Florida Lake, Roodepoort, with a pool, playground and lapa. Two-bedroom apartments for sale from ${from}.`}>
+<Page {ld} title="Flora Villas: two-bedroom apartments in Florida, Roodepoort" description={`${words[forSale.length]} two-bedroom apartments for sale from ${from} at Flora Villas, a secure garden complex near Florida Lake, Roodepoort. Pool, playground and 24-hour guards.`}>
   <section class="hero">
     <Photo id="b01" eager alt="The pool and lawn at Flora Villas, with the apartments behind" />
     <div class="hero-sheet">
-      <h1>Come home to the garden</h1>
-      <p class="lead">Two-bedroom apartments in a secure complex near Florida Lake, in Florida, Roodepoort. From {from}.</p>
+      <p class="headline">Come home to the garden</p>
+      <h1>Flora Villas: two-bedroom apartments in Florida, Roodepoort</h1>
+      <p>A secure complex near Florida Lake. Apartments for sale from {from}.</p>
       <a href="#about">Get to know the complex</a>
     </div>
   </section>
 
   <section class="wrap block sale" id="units">
     <div>
-      <h2>For sale now</h2>
+      <h2>Apartments for sale now</h2>
       <p class="muted">{count} for sale, each with two bedrooms and one bathroom.</p>
       <a class="button" href="units.html">View more units</a>
     </div>
@@ -73,7 +82,7 @@ const ld = (url) => [
   <section class="wrap block split flip" id="about">
     <div>
       <h2>Quiet, green and behind one gate</h2>
-      <p class="lead">Three-storey terracotta buildings stand around a shared garden, on a property of about 1.6 hectares. Balconies and lounge windows look out over lawn, palms and trees.</p>
+      <p class="lead">The {site.units} apartments at Flora Villas stand around a shared garden, in three-storey terracotta buildings on about 1.6 hectares. Balconies and lounge windows look out over lawn, palms and trees.</p>
       <p>Guards are on duty day and night. The gate is controlled, visitors use the intercom, and the walls carry electric fencing. Children play where parents can see them.</p>
     </div>
     <Photo id="b16" alt="A balcony at Flora Villas looking over the garden and pool" sizes="(max-width: 900px) 100vw, 58vw" />
@@ -101,6 +110,7 @@ const ld = (url) => [
       <h2>Close to Florida Lake</h2>
       <p class="under">{site.address}, on the corner of 1st Avenue.</p>
       <a class="button quiet" href="contact.html">Map and directions</a>
+      <p class="after"><a href="florida-roodepoort.html">Living in Florida, Roodepoort</a></p>
     </div>
     <div>
       <dl>{nearby.map(([name, km, text]) => <div><dt>{name}<span>{km}</span></dt><dd>{text}</dd></div>)}</dl>
@@ -109,7 +119,10 @@ const ld = (url) => [
   </section>
 
   <section class="wrap block detail questions">
-    <h2>Good to know before you buy</h2>
+    <div>
+      <h2>Good to know before you buy</h2>
+      <p class="after"><a href="buying-an-apartment.html">Read the buying guide</a></p>
+    </div>
     <div>{questions.map(([q, a]) => <details><summary><h3>{q}</h3></summary><p>{a}</p></details>)}</div>
   </section>
 </Page>

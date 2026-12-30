@@ -26,3 +26,5 @@ All colours, sizes and spacing are tokens at the top of `public/style.css`. One 
 ## Test site and app
 
 Creating a release puts it on the test site at `floravilla.otgr.co.za` and adds the Android test app to the release. See `docs/staging.md` and `docs/android.md`.
+
+Google Maps, Search Console and keeping pages fresh: [docs/seo.md](docs/seo.md).

@@ -15,5 +15,9 @@ export const site = {
   legalUpdated: '30 December 2026',
   mapEmbed: 'https://www.google.com/maps?q=-26.1732649,27.905373&z=16&output=embed',
   mapUrl: 'https://www.google.com/maps/dir/?api=1&destination=Flora+Villas%2C+1+Hull+Street%2C+Florida%2C+Roodepoort',
+  mapListing: 'https://www.google.com/maps/place/?q=place_id:ChIJGSg7YAChlR4RrTB8VowqwkE', // the complex's own entry on Google Maps
+  units: 132,
   pricesChecked: '30 December 2026',
+  // Change these when a page's facts change: the sitemap tells search engines, and a date that moves for nothing is ignored.
+  updated: { home: '2026-12-30', units: '2026-12-30', guides: '2026-12-30', legal: '2026-12-30' },
 };

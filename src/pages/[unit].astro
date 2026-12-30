@@ -4,9 +4,15 @@ import Photo from '../components/Photo.astro';
 import units from '../data/units.json';
 import { rand, longDate } from '../data/format.js';
 import { site } from '../data/site.js';
+import { photoPath } from '../data/pages.js';
+import { inOrder } from '../data/format.js';
+import Crumbs from '../components/Crumbs.astro';
+import UnitTile from '../components/UnitTile.astro';
 export const getStaticPaths = () => units.map((unit) => ({ params: { unit: unit.slug }, props: { unit } }));
 const { unit } = Astro.props;
 const ask = 'Ask the agency';
+const others = inOrder(units).filter((u) => u !== unit && u.status === 'For sale').slice(0, 3);
+const trail = [['Units for sale', 'units.html'], [unit.name, `${unit.slug}.html`]];
 const facts = [
   ['Bedrooms', 2], ['Bathrooms', 1],
   ['Floor', unit.floor || ask],
@@ -27,7 +33,7 @@ const ld = (url) => [{
     '@type': 'Apartment',
     name: `${unit.name}, Flora Villas`,
     description: unit.summary,
-    image: unit.photos.map(([id]) => url(`img/${id}-1400.webp`)),
+    image: unit.photos.map(([id]) => url(photoPath(id))),
     numberOfBedrooms: 2,
     numberOfBathroomsTotal: 1,
     ...(unit.size && { floorSize: { '@type': 'QuantitativeValue', value: unit.size, unitCode: 'MTK' } }),
@@ -35,11 +41,11 @@ const ld = (url) => [{
   },
 }];
 ---
-<Page title={`${unit.name}, Flora Villas: 2-bed apartment, ${rand(unit.price)}`} {ld} crumbs={[['Units for sale', 'units.html'], [unit.name, `${unit.slug}.html`]]} description={`${unit.name} at Flora Villas in Florida, Roodepoort: two bedrooms, one bathroom, ${rand(unit.price)}. See photos, monthly costs and the selling agency.`} image={`img/${unit.photos[0][0]}-1400.webp`}>
+<Page image={`img/share-${unit.slug}.jpg`} imageAlt={`${unit.name} at Flora Villas`} title={`${unit.name}, Flora Villas, Roodepoort: 2-bed, ${rand(unit.price)}`} {ld} crumbs={trail} description={`${unit.name} at Flora Villas in Florida, Roodepoort: two bedrooms, one bathroom, ${rand(unit.price)}. See photos, monthly costs and the selling agency.`}>
   <article class="wrap block first">
-    <p><a href="units.html">All units for sale</a></p>
+    <Crumbs {trail} />
     <div class="unit-head">
-      <h1>{unit.name}</h1>
+      <h1>{unit.name}, Flora Villas</h1>
       <p class="price">{rand(unit.price)}{unit.status !== 'For sale' && <span>{unit.status}</span>}</p>
     </div>
     <div class="gallery" data-gallery>
@@ -65,4 +71,9 @@ const ld = (url) => [{
     </div>
     <p class="muted note">Details are as advertised, checked on {site.pricesChecked}.</p>
   </article>
+  <section class="wrap block more-units">
+    <h2>Other apartments for sale</h2>
+    <ul class="tiles">{others.map((u) => <UnitTile unit={u} />)}</ul>
+    <p class="after"><a href="units.html">All units for sale</a>, the <a href="buying-an-apartment.html">buying guide</a> and <a href="florida-roodepoort.html">life in Florida, Roodepoort</a></p>
+  </section>
 </Page>

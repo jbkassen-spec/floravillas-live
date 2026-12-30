@@ -1,0 +1,5 @@
+---
+// The same trail search engines get from the layout's BreadcrumbList.
+const { trail } = Astro.props;
+---
+<nav class="crumbs" aria-label="You are here"><ol><li><a href="./">Flora Villas</a></li>{trail.map(([name, href], i) => <li>{i < trail.length - 1 ? <a {href}>{name}</a> : <span aria-current="page">{name}</span>}</li>)}</ol></nav>
