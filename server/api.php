@@ -9,6 +9,8 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
+require __DIR__ . '/money.php';
+
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
 const MAX_IMPORT = 100;
@@ -63,8 +65,34 @@ function db(): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
+        prepareTables($db);
     }
     return $db;
+}
+
+/** Creates or updates the tables when schema.sql has changed since the last visit. */
+function prepareTables(PDO $db): void
+{
+    $file = __DIR__ . '/schema.sql';
+    $version = (string) md5_file($file);
+    $current = function () use ($db): string {
+        try {
+            return (string) $db->query("SELECT v FROM meta WHERE k = 'schema'")->fetchColumn();
+        } catch (PDOException) {
+            return ''; // a new database
+        }
+    };
+    if ($current() === $version) {
+        return;
+    }
+    $db->query("SELECT GET_LOCK('floravillas_schema', 20)")->fetchColumn();
+    if ($current() !== $version) {
+        foreach (array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', (string) file_get_contents($file))))) as $sql) {
+            $db->exec($sql);
+        }
+        $db->prepare("REPLACE INTO meta (k, v) VALUES ('schema', ?)")->execute([$version]);
+    }
+    $db->query("SELECT RELEASE_LOCK('floravillas_schema')")->fetchColumn();
 }
 
 function q(string $sql, array $args = []): PDOStatement
@@ -275,8 +303,18 @@ function createPerson(array $p, int $actor): array
         [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['role'], $p['unit'], $p['relation'], hashOf($temp), at(TEMP_DAYS * 86400), at()]
     );
     $id = (int) db()->lastInsertId();
+    arrived($id, $p['unit']);
     audit($actor, 'login_created', $id, $login);
     return ['name' => $p['first_name'] . ' ' . $p['last_name'], 'unit' => $p['unit'], 'login' => $login, 'password' => $temp, 'days' => TEMP_DAYS];
+}
+
+/** Notes that a person has come to a unit today. */
+function arrived(int $id, ?string $unit): void
+{
+    q('DELETE FROM stays WHERE user_id = ?', [$id]);
+    if ($unit !== null) {
+        q('INSERT INTO stays (user_id, unit, since) VALUES (?,?,?)', [$id, $unit, at()]);
+    }
 }
 
 function target(int $id): array
@@ -298,6 +336,13 @@ function own(array $u): array
 $path = trim(preg_replace('#^/api/?#', '', (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH)), '/');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $in = [];
+$raw = '';
+$route = "$method $path";
+$id = 0;
+if (preg_match('#^(.*/)(\d{1,9})(/[a-z]+)?$#', $path, $m)) {
+    $id = (int) $m[2];
+    $route = "$method {$m[1]}#" . ($m[3] ?? '');
+}
 
 config();
 $https = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
@@ -309,11 +354,16 @@ if ($method === 'POST') {
     if (($_SERVER['HTTP_X_FLORAVILLAS'] ?? '') !== '1') {
         throw new Fail(403, 'This request is not allowed.');
     }
-    $raw = file_get_contents('php://input', false, null, 0, 300001);
-    if (strlen((string) $raw) > 300000) {
-        throw new Fail(413, 'That is too much at once.');
+    $upload = $route === 'POST admin/bills/#/file';
+    if ($upload) {
+        requireAdmin(); // before reading a large file
     }
-    $in = json_decode((string) $raw, true);
+    $limit = $upload ? MAX_FILE : 300000;
+    $raw = (string) file_get_contents('php://input', false, null, 0, $limit + 1);
+    if (strlen($raw) > $limit) {
+        throw new Fail(413, $upload ? 'The PDF is larger than 5 MB.' : 'That is too much at once.');
+    }
+    $in = $upload ? [] : json_decode($raw, true);
     if (!is_array($in)) {
         throw new Fail(400, 'The request could not be read.');
     }
@@ -321,22 +371,14 @@ if ($method === 'POST') {
     throw new Fail(405, 'This request is not allowed.');
 }
 
-$route = "$method $path";
-$id = 0;
-if (preg_match('#^(.*/)(\d{1,9})(/[a-z]+)?$#', $path, $m)) {
-    $id = (int) $m[2];
-    $route = "$method {$m[1]}#" . ($m[3] ?? '');
-}
+moneyRoutes($route, $id, $in, $raw);
 
 switch ($route) {
     case 'POST setup':
-        // Works once: creates the tables and the first admin. Needs the key from the private config file.
+        // Works once: creates the first admin. Needs the key from the private config file.
         $key = (string) (config()['setup_key'] ?? '');
         if (strlen($key) < 24) {
             throw new Fail(403, 'Add a setup key of at least 24 characters to the config file first.');
-        }
-        foreach (array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', (string) file_get_contents(__DIR__ . '/schema.sql'))))) as $sql) {
-            db()->exec($sql);
         }
         if (q("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1")->fetchColumn()) {
             throw new Fail(403, 'Setup is already done.');
@@ -428,29 +470,17 @@ switch ($route) {
     case 'POST admin/import':
         // All or nothing: one bad line means no logins are created.
         $admin = requireAdmin();
-        $rows = $in['rows'] ?? null;
-        if (!is_array($rows) || !$rows || count($rows) > MAX_IMPORT) {
-            throw new Fail(422, 'Add between 1 and ' . MAX_IMPORT . ' people at a time.');
+        if (is_array($in['rows'] ?? null) && count($in['rows']) > MAX_IMPORT) {
+            throw new Fail(422, 'Add at most ' . MAX_IMPORT . ' people at a time.');
         }
         set_time_limit(120);
-        $slips = $errors = [];
-        db()->beginTransaction();
-        foreach (array_values($rows) as $i => $row) {
-            try {
-                $p = person(is_array($row) ? $row : []);
-                if ($p['role'] === 'admin') {
-                    throw new Fail(422, 'Admins must be added one at a time.');
-                }
-                $slips[] = createPerson($p, (int) $admin['id']);
-            } catch (Fail $e) {
-                $errors[] = ['line' => $i + 1, 'error' => $e->getMessage()];
+        $slips = allOrNothing($in['rows'] ?? null, function (array $row) use ($admin): array {
+            $p = person($row);
+            if ($p['role'] === 'admin') {
+                throw new Fail(422, 'Admins must be added one at a time.');
             }
-        }
-        if ($errors) {
-            db()->rollBack();
-            throw new Fail(422, 'Nothing was added. Fix these lines and try again.', ['lines' => $errors]);
-        }
-        db()->commit();
+            return createPerson($p, (int) $admin['id']);
+        });
         send(200, ['slips' => $slips]);
 
     case 'POST admin/people/#':
@@ -464,6 +494,9 @@ switch ($route) {
         $changed = array_keys(array_filter($p, fn ($v, $k) => $v !== $old[$k], ARRAY_FILTER_USE_BOTH));
         if ($changed) {
             q('UPDATE users SET first_name=?, last_name=?, email=?, phone=?, role=?, unit=?, relation=?, details_confirmed_at=NULL WHERE id=?', [...array_values($p), $id]);
+            if ($p['unit'] !== $old['unit']) {
+                arrived($id, $p['unit']);
+            }
             if ($p['role'] !== $old['role']) {
                 q('DELETE FROM sessions WHERE user_id = ?', [$id]);
             }

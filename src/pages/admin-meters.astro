@@ -1,0 +1,34 @@
+---
+import Page from '../layouts/Page.astro';
+import AdminHead from '../components/AdminHead.astro';
+---
+<Page title="Meters, Flora Villas admin" description="Admin page for meter readings at Flora Villas." noindex>
+  <section class="wrap block first account" id="admin-meters">
+    <p class="muted" id="loading">Loading meters.</p>
+    <div id="page" hidden>
+      <AdminHead here="admin-meters.html" title="Meters" />
+      <div class="tools">
+        <button class="button" type="button" id="readings-open">Add readings</button>
+        <label for="find">Find a unit</label>
+        <input id="find" type="search" autocomplete="off" />
+      </div>
+      <form id="readings" class="form panel" hidden novalidate>
+        <h2>Add readings</h2>
+        <div class="fields">
+          <div><label for="m-kind">Meter</label><select id="m-kind" name="kind"><option value="electricity">Electricity (kWh)</option><option value="water">Water (kl)</option></select></div>
+          <div><label for="m-on">Date read</label><input id="m-on" name="read_on" type="date" required /></div>
+        </div>
+        <label for="m-rows">Readings</label>
+        <p>One line per unit: unit number, reading, then the meter number if you have it.</p>
+        <textarea id="m-rows" rows="6" spellcheck="false" placeholder="130, 45210.5, E1234567" required></textarea>
+        <label class="tick"><input type="checkbox" id="m-new" name="new_meters" /> Some of these meters are new or were replaced</label>
+        <button class="button" type="submit">Save readings</button>
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <div class="message" role="status"></div>
+      </form>
+      <p class="message" id="page-message" role="status"></p>
+      <ul id="meter-list" class="people"></ul>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

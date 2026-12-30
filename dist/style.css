@@ -236,6 +236,19 @@ dt { font-weight: 500; }
 .narrow { max-width: 32rem; }
 .account { min-height: 70vh; }
 .account .head { align-items: center; margin-block-end: var(--s3); }
+.subnav { display: flex; flex-wrap: wrap; gap: 0 var(--s3); border-block-end: 1px solid var(--line); }
+.subnav a { padding-block: 0.625rem; text-decoration-color: transparent; }
+.subnav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--blue); }
+#totals { margin-block: var(--s2); }
+.part { margin-block-end: var(--s5); }
+.part h2 { margin-block-end: var(--s2); }
+.part .price { margin-block-end: var(--s2); }
+.meter + .meter { margin-block-start: var(--s4); }
+.meter table { margin-block-start: var(--s1); max-width: 46rem; }
+.form .tick { display: flex; align-items: center; gap: var(--s1); margin-block-end: var(--s3); font-weight: 400; }
+.form .tick input { width: 1.25rem; min-height: 0; height: 1.25rem; margin: 0; }
+.panel > p:not(.message) { margin-block-end: var(--s1); }
+.tools select { min-height: 3rem; padding: 0.625rem 0.875rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; }
 .notice { padding: var(--s3); background: var(--tint); border-radius: 4px; }
 .notice p { margin-block-end: var(--s2); }
 .password-box { margin-block-start: var(--s4); }
@@ -251,6 +264,7 @@ dt { font-weight: 500; }
 .people li > div, .plain-list li > div { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
 .people .row-actions { justify-content: flex-end; }
+.row-actions a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .row-actions button { min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--blue); font: inherit; text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; cursor: pointer; }
 #corrections { margin-block-end: var(--s3); }
 #corrections h2 { margin-block-end: var(--s2); }

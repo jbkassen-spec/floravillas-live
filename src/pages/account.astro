@@ -18,7 +18,17 @@ import Page from '../layouts/Page.astro';
 
     <div id="home" hidden>
       <div class="head"><h1 id="hello"></h1><button class="button quiet" type="button" data-sign-out>Sign out</button></div>
-      <p id="to-admin" hidden><a href="admin.html">Manage residents</a></p>
+      <p id="to-admin" hidden><a href="admin.html">Go to the admin pages</a></p>
+      <section class="part" aria-labelledby="bills-title">
+        <h2 id="bills-title">Bills</h2>
+        <p id="owed"></p>
+        <ul id="bills" class="people"></ul>
+        <p class="muted note" id="bills-note" hidden>A payment can take a few days to show here.</p>
+      </section>
+      <section class="part" aria-labelledby="meters-title">
+        <h2 id="meters-title">Meters</h2>
+        <div id="meters"></div>
+      </section>
       <div class="detail">
         <div>
           <h2>Your details</h2>

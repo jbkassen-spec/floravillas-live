@@ -54,3 +54,55 @@ CREATE TABLE IF NOT EXISTS audit_log (
   at DATETIME NOT NULL,
   INDEX (at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Remembers which version of this file has been applied. The app runs it again when it changes,
+-- so every statement here must be safe to repeat.
+CREATE TABLE IF NOT EXISTS meta (
+  k VARCHAR(20) PRIMARY KEY,
+  v VARCHAR(64) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- When a person came to a unit, so that they do not see the previous household's meter use.
+CREATE TABLE IF NOT EXISTS stays (
+  user_id INT UNSIGNED PRIMARY KEY,
+  unit VARCHAR(5) NOT NULL,
+  since DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- A bill belongs to a person, not a unit: a new household never sees the old one's bills.
+CREATE TABLE IF NOT EXISTS bills (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  unit VARCHAR(5) NULL,
+  title VARCHAR(60) NOT NULL,
+  period CHAR(7) NOT NULL,
+  amount_cents INT UNSIGNED NOT NULL,
+  due_on DATE NOT NULL,
+  file VARCHAR(40) NULL,
+  paid_at DATETIME NULL,
+  created_by INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL,
+  UNIQUE KEY one_per_month (user_id, period, title),
+  INDEX (period),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS meters (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  unit VARCHAR(5) NOT NULL,
+  kind ENUM('electricity','water') NOT NULL,
+  number VARCHAR(30) NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY one_number (unit, kind, number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS readings (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  meter_id INT UNSIGNED NOT NULL,
+  read_on DATE NOT NULL,
+  value DECIMAL(12,2) NOT NULL,
+  created_by INT UNSIGNED NOT NULL,
+  UNIQUE KEY one_per_day (meter_id, read_on),
+  FOREIGN KEY (meter_id) REFERENCES meters(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

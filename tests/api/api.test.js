@@ -145,6 +145,85 @@ test('unknown and known names get the same reply, in similar time', async () => 
   assert.ok(unknown[0] > known[0] / 3, `unknown ${unknown[0]} ms, known ${known[0]} ms`);
 });
 
+const send = (rows, more = {}) => admin.call('admin/bills', { title: 'Levy', period: '2026-12', due_on: '2027-01-07', rows, ...more });
+const pdf = Buffer.from('%PDF-1.4 a test bill');
+let anna, ben;
+
+test('bills reach only the right person, with their PDF', async () => {
+  anna = await resident({ first_name: 'Anna', last_name: 'Owner', unit: '201', relation: 'owner' });
+  ben = await resident({ first_name: 'Ben', last_name: 'Tenant', unit: '201', relation: 'tenant' });
+  const share = await resident({ first_name: 'Sue', last_name: 'Share', role: 'shareholder' });
+  const both = await send([{ who: '201', amount: '1603' }]);
+  assert.match(both.body.lines[0].error, /more than one person.*201-anna or 201-ben/);
+  const sent = await send([{ who: '201-anna', amount: 'R 1 603,50' }, { who: '130', amount: '900' }]);
+  assert.equal(sent.status, 200);
+  const { id } = sent.body.sent[0];
+  const mine = (await anna.v.call('bills')).body.bills;
+  assert.deepEqual([mine.length, mine[0].cents, mine[0].paid, mine[0].has_file], [1, 160350, false, false]);
+  assert.equal((await ben.v.call('bills')).body.bills.length, 0);
+  assert.equal((await admin.call(`admin/bills/${id}/file`, Buffer.from('<script>'))).status, 422, 'only PDFs');
+  assert.equal((await admin.call(`admin/bills/${id}/file`, Buffer.concat([pdf, Buffer.alloc(5 * 1024 * 1024)]))).status, 413);
+  assert.equal((await admin.call(`admin/bills/${id}/file`, pdf)).status, 200);
+  const got = await anna.v.call(`bills/${id}/file`);
+  assert.deepEqual([got.status, got.type, got.body.equals(pdf)], [200, 'application/pdf', true]);
+  for (const v of [ben.v, share.v]) assert.equal((await v.call(`bills/${id}/file`)).status, 404, 'other people cannot open it');
+  assert.equal((await fresh().call(`bills/${id}/file`)).status, 401);
+  for (const v of [anna.v, share.v]) for (const [path, body] of [['admin/bills'], ['admin/bills', {}], ['admin/meters'], ['admin/readings', {}], [`admin/bills/${id}/file`, pdf], [`admin/bills/${id}/paid`, { paid: true }], [`admin/bills/${id}/withdraw`, {}], ['admin/readings/1/remove', {}]]) assert.equal((await v.call(path, body)).status, 403, path);
+});
+
+test('bills are never sent twice, and one bad line sends none', async () => {
+  const twice = await send([{ who: '45', amount: '500' }, { who: '201-anna', amount: '1603.50' }]);
+  assert.match(twice.body.lines[0].error, /already has "Levy" for 2026-12/);
+  assert.equal((await send([{ who: '45', amount: '500' }, { who: '45', amount: '500' }])).status, 422, 'twice in one list');
+  assert.ok(!(await admin.call('admin/bills?period=2026-12')).body.bills.some((b) => b.unit === '45'), 'unit 45 got nothing');
+  for (const amount of ['1,603', '0', '-5', 'abc', '1603.5', '']) assert.equal((await send([{ who: '45', amount }])).status, 422, amount);
+  assert.equal((await send([{ who: '999', amount: '1' }])).status, 422);
+  assert.equal((await send([{ who: '45', amount: '1' }], { due_on: '2027-02-30' })).status, 422);
+  assert.equal((await send([{ who: '45', amount: '1' }], { period: '2026-13' })).status, 422);
+});
+
+test('a bill can be marked as paid or withdrawn', async () => {
+  const { id } = (await anna.v.call('bills')).body.bills[0];
+  await admin.call(`admin/bills/${id}/paid`, { paid: true });
+  assert.equal((await anna.v.call('bills')).body.bills[0].paid, true);
+  await admin.call(`admin/bills/${id}/withdraw`, {});
+  assert.equal((await anna.v.call('bills')).body.bills.length, 0);
+  assert.equal((await anna.v.call(`bills/${id}/file`)).status, 404);
+  assert.equal((await send([{ who: '201-anna', amount: '1700.00' }])).status, 200, 'a corrected bill can be sent');
+});
+
+const read = (read_on, rows, more = {}) => admin.call('admin/readings', { kind: 'electricity', read_on, rows, ...more });
+
+test('meter readings are checked and usage is worked out', async () => {
+  assert.match((await read('2026-10-01', [{ unit: '201', value: '100' }])).body.lines[0].error, /Tick the box/);
+  assert.match((await read('2026-10-01', [{ unit: '888', value: '100' }], { new_meters: true })).body.lines[0].error, /No resident has unit 888/);
+  assert.equal((await read('2026-10-01', [{ unit: '201', value: '100', number: 'E1' }], { new_meters: true })).status, 200);
+  assert.equal((await read('2026-11-01', [{ unit: '201', value: '250.5' }])).status, 200);
+  assert.equal((await read('2026-11-01', [{ unit: '201', value: '260' }])).status, 422, 'one reading a day');
+  assert.match((await read('2026-12-01', [{ unit: '201', value: '25' }])).body.lines[0].error, /does not fit/);
+  assert.match((await read('2026-12-01', [{ unit: '201', value: '300', number: 'E2' }])).body.lines[0].error, /has electricity meter E1, not E2/);
+  assert.equal((await read('2099-01-01', [{ unit: '201', value: '300' }])).status, 422);
+  const [m] = (await admin.call('admin/meters')).body.meters;
+  assert.deepEqual([m.unit, m.readings[0].used, m.readings[1].used], ['201', '150.50', null]);
+});
+
+test('a new household sees only the last reading from before it arrived', async () => {
+  const { meters } = (await ben.v.call('meters')).body;
+  assert.deepEqual(meters[0].readings.map((r) => [r.read_on, r.used]), [['2026-11-01', null]]);
+  assert.equal((await fresh().call('meters')).status, 401);
+  // Ben moves away: he loses the meters of unit 201 but keeps his own account.
+  const p = (await admin.call('admin/people')).body.people.find((x) => x.login === '201-ben');
+  await admin.call(`admin/people/${p.id}`, { ...p, unit: '202' });
+  assert.deepEqual((await ben.v.call('meters')).body.meters, []);
+});
+
+test('a replaced meter starts fresh, and the old one is not shown to later households', async () => {
+  assert.equal((await read('2026-12-01', [{ unit: '201', value: '5', number: 'E2' }], { new_meters: true })).status, 200);
+  const all = (await admin.call('admin/meters')).body.meters.filter((m) => m.unit === '201');
+  assert.deepEqual(all.map((m) => [m.number, m.active]), [['E2', true], ['E1', false]]);
+  assert.deepEqual((await anna.v.call('meters')).body.meters.map((m) => m.number), ['E2']);
+});
+
 test('guessing is blocked, even with many tries at once', async () => {
   const r = await resident({ first_name: 'Guess', last_name: 'Target', unit: '99' });
   const tries = await Promise.all(Array.from({ length: 20 }, () => fresh().call('login', { login: r.login, password: 'wrong password' })));
