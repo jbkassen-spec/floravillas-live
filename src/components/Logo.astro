@@ -1,0 +1,6 @@
+---
+import logo from '../data/logo.json';
+const { mark = 'full', title = 'Flora Villas', ...rest } = Astro.props;
+const { d, w, h } = logo[mark];
+---
+<svg viewBox={`0 0 ${w} ${h}`} role={title ? 'img' : undefined} aria-label={title || undefined} aria-hidden={title ? undefined : 'true'} {...rest}><path fill="currentColor" fill-rule="evenodd" d={d} /></svg>

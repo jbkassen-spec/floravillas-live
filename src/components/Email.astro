@@ -1,0 +1,5 @@
+---
+import { site } from '../data/site.js';
+const address = site.email[Astro.props.to];
+---
+<a href={`mailto:${address}`}>{address}</a>

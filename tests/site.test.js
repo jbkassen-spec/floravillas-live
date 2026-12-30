@@ -1,0 +1,86 @@
+// Checks the built site in dist/. Run `npm run build` first.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import units from '../src/data/units.json' with { type: 'json' };
+import { rand, inOrder, lowestPrice } from '../src/data/format.js';
+
+const dist = new URL('../dist/', import.meta.url);
+const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
+const read = (f) => readFileSync(new URL(f, dist), 'utf8');
+
+test('every local link, image, script and style exists and is relative', () => {
+  for (const page of pages) {
+    const html = read(page);
+    const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+    for (const m of html.matchAll(/srcset="([^"]+)"/g)) refs.push(...m[1].split(',').map((s) => s.trim().split(' ')[0]));
+    for (const ref of refs.filter((r) => !/^(https?:|tel:|mailto:|#)/.test(r))) {
+      assert.ok(!ref.startsWith('/'), `${page}: ${ref} must be relative`);
+      assert.ok(existsSync(new URL(ref.split('#')[0], dist)), `${page}: ${ref} is missing`);
+    }
+  }
+});
+
+test('every unit has a page with its price and advert, and is on the units page', () => {
+  const list = read('units.html');
+  for (const u of units) {
+    const html = read(`${u.slug}.html`);
+    assert.ok(html.includes(rand(u.price)) && html.includes(u.url), u.slug);
+    assert.ok(list.includes(`${u.slug}.html`), u.slug);
+  }
+});
+
+test('the sign-in page is hidden from search engines and only linked from the footer', () => {
+  assert.ok(!read('sitemap.xml').includes('sign-in') && !read('sitemap.html').split('<footer')[0].includes('sign-in'));
+  assert.match(read('sign-in.html'), /<meta name="robots" content="noindex"/);
+  for (const page of pages) assert.equal(read(page).split('<footer')[0].includes('sign-in.html'), false, page);
+});
+
+test('prices are formatted, and units under offer sort last and never set the lowest price', () => {
+  assert.equal(rand(1603), 'R\u00a01\u00a0603');
+  assert.equal(rand(550000), 'R\u00a0550\u00a0000');
+  assert.equal(inOrder(units).at(-1).status, 'Under offer');
+  assert.equal(lowestPrice([{ status: 'Under offer', price: 1 }, { status: 'For sale', price: 5 }]), 5);
+});
+
+test('every page has one h1, a unique title and description of a sensible length, and sized images with alt text', () => {
+  const seen = new Set();
+  for (const page of pages) {
+    const html = read(page);
+    const title = html.match(/<title>(.*?)<\/title>/)[1];
+    const description = html.match(/<meta name="description" content="(.*?)"/)[1];
+    assert.equal((html.match(/<h1/g) || []).length, 1, page);
+    assert.ok(title.length <= 70, `${page}: title is ${title.length} characters`);
+    if (page !== '404.html' && page !== 'sign-in.html') assert.ok(description.length >= 70 && description.length <= 165, `${page}: description is ${description.length} characters`);
+    for (const v of [title, description]) { assert.ok(!seen.has(v), `${page}: repeated ${v}`); seen.add(v); }
+    for (const [img] of html.matchAll(/<img[^>]*>/g)) assert.match(img, /width="\d+" height="\d+".* alt/, page);
+  }
+});
+
+test('Google Maps is never in the page before consent', () => {
+  for (const page of pages) assert.ok(!/<iframe/.test(read(page)), page);
+});
+
+// Runs for a build with SITE_URL set, as the publish workflow does.
+const live = read('index.html').includes('rel="canonical"');
+test('a live build has canonicals, structured data, and a complete sitemap', { skip: !live && 'draft build' }, () => {
+  const xml = read('sitemap.xml');
+  for (const page of pages.filter((p) => !['404.html', 'sign-in.html', 'sitemap.html'].includes(p))) {
+    const html = read(page);
+    const canonical = html.match(/rel="canonical" href="([^"]+)"/)[1];
+    assert.ok(xml.includes(`<loc>${canonical}</loc>`), page);
+    assert.ok(!html.includes('content="noindex"'), page);
+    for (const [, json] of html.matchAll(/ld\+json">(.*?)<\/script>/gs)) assert.ok(JSON.parse(json)['@graph'].length, page);
+  }
+  assert.match(read('unit-130.html'), /"price":550000/);
+  assert.match(read('robots.txt'), /Sitemap: https:/);
+});
+
+test('no placeholders remain, and resident-only addresses stay on the residents page', () => {
+  for (const page of pages) {
+    const html = read(page);
+    assert.ok(!/to be added|\[object|undefined/.test(html), page);
+    if (page !== 'sign-in.html') assert.ok(!/(maintenance|finance)@/.test(html), page);
+  }
+  for (const page of ['privacy.html', 'terms.html', 'cookies.html']) assert.match(read(page), /compliance@floravillas\.co\.za/);
+});

@@ -1,0 +1,14 @@
+---
+import Photo from './Photo.astro';
+import { rand } from '../data/format.js';
+const { unit } = Astro.props;
+const facts = [unit.floor, '2 bedrooms', unit.size && `${unit.size} m²`].filter(Boolean);
+---
+<li class="tile">
+  <a href={`${unit.slug}.html`}>
+    <Photo id={unit.photos[0][0]} sizes="(max-width: 700px) 100vw, 400px" style={`view-transition-name:${unit.slug}`} />
+    <h3>{unit.name}</h3>
+    <p class="price">{rand(unit.price)}</p>
+    <p class="muted">{facts.join(', ')}</p>
+  </a>
+</li>

@@ -1,0 +1,24 @@
+---
+import Page from '../layouts/Page.astro';
+import Email from '../components/Email.astro';
+---
+<Page title="Residents, Flora Villas" description="Sign-in page for Flora Villas residents." noindex>
+  <section class="wrap block first signin">
+    <h1>Residents</h1>
+    <p>Sign in to see your statements, notices and maintenance requests.</p>
+    <form id="signin" novalidate>
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="username" required />
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <button class="button" type="submit">Sign in</button>
+      <p id="signin-message" role="status"></p>
+    </form>
+    <h2>Need help?</h2>
+    <dl>
+      <div><dt>Maintenance</dt><dd><Email to="maintenance" /></dd></div>
+      <div><dt>Levies and accounts</dt><dd><Email to="finance" /></dd></div>
+      <div><dt>Anything else</dt><dd><Email to="general" /></dd></div>
+    </dl>
+  </section>
+</Page>

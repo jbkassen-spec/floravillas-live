@@ -1,0 +1,121 @@
+---
+import Page from '../layouts/Page.astro';
+import Logo from '../components/Logo.astro';
+import Photo from '../components/Photo.astro';
+import UnitTile from '../components/UnitTile.astro';
+import units from '../data/units.json';
+import { inOrder, lowestPrice, rand } from '../data/format.js';
+import { site } from '../data/site.js';
+
+const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const forSale = inOrder(units).filter((u) => u.status === 'For sale');
+const count = `${words[forSale.length] || forSale.length} ${forSale.length === 1 ? 'unit is' : 'units are'}`;
+const from = rand(lowestPrice(units));
+const levies = units.map((u) => u.levies).filter(Boolean);
+
+const shared = [
+  ['Swimming pool', 'Fenced off from the lawn, with trees for shade.', 'b17', 'The pool and garden seen from a balcony'],
+  ['Playground', 'Climbing frames, slides and tyre swings on the grass.', 'b19', 'The playground in front of the apartments'],
+  ['Thatched lapa', 'A covered spot for birthdays and family Sundays.', 'b21', 'The thatched lapa under the palms'],
+  ['Braai area', 'Built-in brick braais and benches beside the lapa.', 'b18', 'Brick braais and benches on the lawn'],
+  ['Gardens', 'Lawns, palms and big old trees between the buildings.', 'b23', 'Lawn and trees along the apartments'],
+  ['Parking', 'Covered bays for residents and open bays for visitors.', 'b28', 'Covered parking bays'],
+];
+// Straight-line distances from the complex, from map coordinates.
+const nearby = [
+  ['Florida Lake', '600 m', 'Bird sanctuary, swimming pool, putt-putt and an adventure park.'],
+  ['Florida Primary School', '1.1 km', 'On Rose Street.'],
+  ['Florida Lake Plaza', '1.5 km', 'Shops on Christiaan de Wet Road.'],
+  ['Flora Centre', '2.3 km', 'Pick n Pay, banks and clothing stores on Ontdekkers Road.'],
+  ['Florida Junction', '2.8 km', 'Shopping centre on Ontdekkers Road.'],
+];
+const questions = [
+  ['What does an apartment at Flora Villas cost?', `Units are advertised from ${from} to ${rand(Math.max(...forSale.map((u) => u.price)))}. ${count} for sale at the moment.`],
+  ['How much are the levies?', `Advertised levies run from ${rand(Math.min(...levies))} to ${rand(Math.max(...levies))} a month. They differ by unit, so ask the agency for a recent levy statement.`],
+  ['Will I pay transfer duty?', `Not at these prices. SARS charges no transfer duty on homes up to ${rand(1210000)}. You still pay the attorney’s transfer costs, and bond costs if you use one.`],
+  ['Can I keep a pet?', 'At least one unit is advertised as no pets. Ask for the complex’s conduct rules before you make an offer.'],
+  ['How do I view a unit?', 'Open the unit and follow the link to its advert. The selling agency will arrange a time with you.'],
+];
+const ld = (url) => [
+  { '@type': 'WebSite', name: 'Flora Villas', url: url('./'), inLanguage: 'en-ZA' },
+  {
+    '@type': 'ApartmentComplex',
+    name: 'Flora Villas',
+    url: url('./'),
+    image: ['b01', 'b17', 'b19'].map((id) => url(`img/${id}-1400.webp`)),
+    email: site.email.general,
+    telephone: site.phoneHref.slice(4),
+    address: { '@type': 'PostalAddress', streetAddress: '1 Hull Street', addressLocality: 'Florida, Roodepoort', addressRegion: 'Gauteng', postalCode: '1710', addressCountry: 'ZA' },
+    geo: { '@type': 'GeoCoordinates', ...site.geo },
+    hasMap: site.mapUrl,
+    amenityFeature: [...shared.map(([name]) => name), '24-hour security'].map((name) => ({ '@type': 'LocationFeatureSpecification', name, value: true })),
+  },
+];
+---
+<Page {ld} title="Flora Villas: two-bedroom apartments in Florida, Roodepoort" description={`Flora Villas is a secure garden complex near Florida Lake, Roodepoort, with a pool, playground and lapa. Two-bedroom apartments for sale from ${from}.`}>
+  <section class="hero">
+    <div class="hero-panel">
+      <Logo mark="palm" title="" class="hero-palm" />
+      <div class="hero-text">
+        <h1>Two-bedroom apartments around a big green garden</h1>
+        <p>Flora Villas is a secure complex near Florida Lake, in Florida, Roodepoort.</p>
+        <a class="button" href="#about">Get to know the complex</a>
+      </div>
+    </div>
+    <div class="hero-photo"><Photo id="b01" eager alt="The pool and lawn at Flora Villas, with the apartments behind" sizes="(max-width: 900px) 100vw, 62vw" /></div>
+  </section>
+
+  <section class="wrap block split flip" id="about">
+    <div>
+      <h2>Quiet, green and behind one gate</h2>
+      <p class="lead">Three-storey terracotta buildings stand around a shared garden, on a property of about 1.6 hectares. Balconies and lounge windows look out over lawn, palms and trees.</p>
+      <p>Guards are on duty day and night. The gate is controlled, visitors use the intercom, and the walls carry electric fencing. Children play where parents can see them.</p>
+    </div>
+    <Photo id="b16" alt="A balcony at Flora Villas looking over the garden and pool" sizes="(max-width: 900px) 100vw, 58vw" />
+  </section>
+
+  <section class="tint" id="shared">
+    <div class="wrap block">
+      <h2>What everyone shares</h2>
+      <div class="explore" data-explore>
+        <div class="explore-photos">{shared.map(([, , id, alt], i) => <Photo {id} {alt} data-on={i === 0 ? '' : undefined} sizes="(max-width: 900px) 100vw, 58vw" />)}</div>
+        <ul>{shared.map(([name, text], i) => <li><button type="button" aria-pressed={i === 0 ? 'true' : 'false'}><strong>{name}</strong><span>{text}</span></button></li>)}</ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap block split">
+    <Photo id="b11" alt="A bright lounge in one of the apartments" sizes="(max-width: 900px) 100vw, 58vw" />
+    <div>
+      <h2>Inside the apartments</h2>
+      <p class="lead">Two bedrooms, one bathroom and an open lounge and kitchen, in about 80 m².</p>
+      <p>Ground-floor units open towards the garden. Many of the upper units have a private balcony. Most bedrooms have built-in cupboards, and fibre internet is available.</p>
+    </div>
+  </section>
+
+  <section class="tint" id="units">
+    <div class="wrap block">
+      <h2>Apartments for sale</h2>
+      <p class="under">{count} for sale, from {from}.</p>
+      <ul class="tiles">{forSale.slice(0, 3).map((unit) => <UnitTile {unit} />)}</ul>
+      <a class="button" href="units.html">View more units</a>
+    </div>
+  </section>
+
+  <section class="wrap block detail" id="location">
+    <div>
+      <h2>Close to Florida Lake</h2>
+      <p class="under">{site.address}, on the corner of 1st Avenue.</p>
+      <a class="button quiet" href="contact.html">Map and directions</a>
+    </div>
+    <div>
+      <dl>{nearby.map(([name, km, text]) => <div><dt>{name}<span>{km}</span></dt><dd>{text}</dd></div>)}</dl>
+      <p class="muted note">Distances are in a straight line.</p>
+    </div>
+  </section>
+
+  <section class="wrap block detail questions">
+    <h2>Good to know before you buy</h2>
+    <div>{questions.map(([q, a]) => <details><summary><h3>{q}</h3></summary><p>{a}</p></details>)}</div>
+  </section>
+</Page>

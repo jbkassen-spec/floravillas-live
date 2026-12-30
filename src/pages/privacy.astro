@@ -1,0 +1,36 @@
+---
+import Page from '../layouts/Page.astro';
+import Email from '../components/Email.astro';
+import { site } from '../data/site.js';
+---
+<Page title="Privacy policy, FloraVillas" description="What personal information the FloraVillas website handles, why, and your rights under South Africa’s POPIA." crumbs={[['Privacy policy', 'privacy.html']]}>
+  <article class="wrap block first prose">
+    <h1>Privacy policy</h1>
+    <p class="muted">Last updated {site.legalUpdated}</p>
+    <p class="lead">You can use this website without telling us who you are. It has no enquiry forms, no advertising and no visitor tracking.</p>
+    <h2>Who is responsible</h2>
+    <p>{site.owner} runs this website and is the responsible party under the Protection of Personal Information Act 4 of 2013 (POPIA). For privacy questions, write to the Information Officer at <Email to="compliance" />.</p>
+    <h2>What we handle</h2>
+    <ul>
+      <li>Server records. Our hosting company records the IP address, browser, time and page of each visit. We use these only to keep the site secure and working.</li>
+      <li>Your choices. Your light or dark setting and your cookie choice are kept in your own browser. They are not sent to us.</li>
+      <li>Calls and emails. If you contact us, we use your details to answer you and keep a record of the request.</li>
+    </ul>
+    <h2>Why we may use it</h2>
+    <p>We rely on our legitimate interest in a secure, working website, on your request when you contact us, and on your consent for Google Maps.</p>
+    <h2>Who else receives it</h2>
+    <p>Our hosting company, Afrihost, processes server records for us. If you allow maps, Google receives your IP address and may set cookies, and it may process that information outside South Africa under <a href="https://policies.google.com/privacy" rel="noopener">its own privacy policy</a>. Property24, Private Property and the estate agencies have their own policies, which apply once you follow a link to them.</p>
+    <p>We do not sell personal information.</p>
+    <h2>How long we keep it</h2>
+    <p>We keep personal information only as long as we need it for the reasons above, or as long as the law requires.</p>
+    <h2>Resident accounts</h2>
+    <p>Online accounts are not open yet. We will update this policy before they are.</p>
+    <h2>Your rights</h2>
+    <p>You may ask what we hold about you, have it corrected or deleted, object to its use, and withdraw consent. Use the contact details above. You may also complain to the Information Regulator:</p>
+    <ul>
+      <li><a href="mailto:POPIAComplaints@inforegulator.org.za">POPIAComplaints@inforegulator.org.za</a></li>
+      <li>0800 017 160 or 010 023 5200</li>
+      <li>Woodmead North Office Park, 54 Maxwell Drive, Woodmead, Johannesburg, 2191</li>
+    </ul>
+  </article>
+</Page>

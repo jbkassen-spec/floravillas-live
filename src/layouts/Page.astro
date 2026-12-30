@@ -1,0 +1,96 @@
+---
+import Logo from '../components/Logo.astro';
+import Email from '../components/Email.astro';
+import { site } from '../data/site.js';
+const { title, description, noindex = false, image = 'img/share.jpg', ld, crumbs = [] } = Astro.props;
+const here = Astro.url.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
+const live = Boolean(Astro.site);
+const canonical = live && new URL(here === 'index' ? './' : `${here}.html`, Astro.site).href;
+const url = (path) => new URL(path, Astro.site).href;
+const menu = [['./#about', 'About'], ['./#shared', 'Shared areas'], ['./#location', 'Location'], ['contact.html', 'Contact']];
+const nav = [['units.html', 'Units for sale'], ...menu];
+const unitsHere = here === 'units' ? 'page' : crumbs[0]?.[1] === 'units.html' ? 'true' : undefined;
+const legal = [['privacy.html', 'Privacy policy'], ['cookies.html', 'Cookie policy'], ['terms.html', 'Terms of use'], ['sitemap.html', 'Sitemap']];
+const graph = live ? [
+  ...(ld ? ld(url) : []),
+  ...(crumbs.length ? [{
+    '@type': 'BreadcrumbList',
+    itemListElement: [['Flora Villas', './'], ...crumbs].map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url(path) })),
+  }] : []),
+] : [];
+---
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="claude:search" content={description} />
+  <meta name="description" content={description} />
+  {noindex || !live ? <meta name="robots" content="noindex" /> : <meta name="robots" content="index, follow, max-image-preview:large" />}
+  {live && !noindex && <link rel="canonical" href={canonical} />}
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Flora Villas" />
+  <meta property="og:locale" content="en_ZA" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  {live && !noindex && <meta property="og:url" content={canonical} />}
+  {live && <meta property="og:image" content={url(image)} />}
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1b26" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <script is:inline>try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+  {graph.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')} />}
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top" id="top">
+    <div class="wrap">
+      <a href="./" class="brand"><Logo title="Flora Villas, home" /></a>
+      <nav aria-label="Main">
+        {menu.map(([href, label]) => <a {href} aria-current={href === `${here}.html` ? 'page' : undefined}>{label}</a>)}
+      </nav>
+      <button class="theme" type="button" id="theme" aria-label="Switch between light and dark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></svg>
+      </button>
+      <a class="button units-link" href="units.html" aria-current={unitsHere}>Units for sale</a>
+      <button class="menu-button" type="button" id="menu-open" aria-haspopup="dialog" aria-controls="menu">Menu</button>
+    </div>
+  </header>
+  <dialog class="menu" id="menu" aria-label="Menu">
+    <Logo mark="palm" title="" class="menu-palm" />
+    <div class="menu-head">
+      <a href="./" class="brand"><Logo title="Flora Villas, home" /></a>
+      <button class="menu-button" type="button" id="menu-close">Close</button>
+    </div>
+    <nav aria-label="Menu">
+      <a href="units.html" aria-current={unitsHere}>Units for sale</a>
+      {menu.map(([href, label]) => <a {href} aria-current={href === `${here}.html` ? 'page' : undefined}>{label}</a>)}
+    </nav>
+    <p>{site.address}<br /><a href={site.phoneHref}>{site.phone}</a></p>
+  </dialog>
+  <main id="main"><slot /></main>
+  <footer>
+    <div class="wrap foot">
+      <Logo title="Flora Villas" />
+      <p>{site.address}<br /><Email to="general" /></p>
+      <nav aria-label="Footer">
+        {nav.map(([href, label]) => <a {href}>{label}</a>)}
+        <a href="sign-in.html" rel="nofollow">Residents</a>
+      </nav>
+      <nav class="legal" aria-label="Policies">
+        {legal.map(([href, label]) => <a {href}>{label}</a>)}
+        <button type="button" data-cookie-settings>Cookie settings</button>
+      </nav>
+    </div>
+  </footer>
+  <section class="cookies" id="cookies" aria-label="Cookie choices" tabindex="-1" hidden>
+    <p><strong>Can we show Google Maps?</strong> The map on our contact page lets Google set cookies, so it stays off unless you allow it. Everything else works either way. <a href="cookies.html">Cookie policy</a></p>
+    <div><button class="button quiet" type="button" data-consent="needed">Only what’s needed</button><button class="button quiet" type="button" data-consent="maps">Allow maps</button></div>
+  </section>
+  <script is:inline src="site.js" defer></script>
+</body>
+</html>

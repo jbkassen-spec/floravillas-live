@@ -1,0 +1,20 @@
+---
+import Photo from './Photo.astro';
+import { rand } from '../data/format.js';
+const { unit } = Astro.props;
+const facts = ['2 bedrooms', '1 bathroom', unit.size && `${unit.size} m²`, unit.parking?.toLowerCase()].filter(Boolean);
+---
+<li class="unit">
+  <a href={`${unit.slug}.html`}>
+    <Photo id={unit.photos[0][0]} sizes="(max-width: 700px) 100vw, 400px" style={`view-transition-name:${unit.slug}`} />
+    <div class="unit-text">
+      <h3>{unit.name}</h3>
+      {unit.floor && !unit.name.startsWith('Top') && <p class="muted">{unit.floor}</p>}
+      <p>{facts.join(', ')}</p>
+    </div>
+    <div class="unit-price">
+      <p class="price">{rand(unit.price)}</p>
+      <p class="muted">{unit.status === 'For sale' ? (unit.levies ? `Levies ${rand(unit.levies)} a month` : 'Levies not advertised') : unit.status}</p>
+    </div>
+  </a>
+</li>

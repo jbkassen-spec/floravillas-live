@@ -1,0 +1,12 @@
+---
+import Page from '../layouts/Page.astro';
+import { groups } from '../data/pages.js';
+---
+<Page title="Sitemap, Flora Villas" description="Every page on the Flora Villas website: units for sale, contact details and policies.">
+  <section class="wrap block first">
+    <h1>Sitemap</h1>
+    <div class="sitemap">
+      {groups.map(([name, pages]) => <div><h2>{name}</h2><ul>{pages.map(([href, label]) => <li><a {href}>{label}</a></li>)}</ul></div>)}
+    </div>
+  </section>
+</Page>

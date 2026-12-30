@@ -1,0 +1,263 @@
+[
+ {
+  "slug": "unit-130",
+  "name": "Unit 130",
+  "floor": "First floor",
+  "price": 550000,
+  "size": 80,
+  "parking": "One covered bay",
+  "levies": 1603,
+  "rates": 424,
+  "listed": "2026-11-30",
+  "status": "For sale",
+  "agency": "Chas Everitt Waterfall",
+  "site": "Property24",
+  "url": "https://www.property24.com/for-sale/florida/roodepoort/gauteng/1574/117882464",
+  "summary": "A first-floor apartment with an open-plan living and dining area and a private balcony over the garden and pool.",
+  "features": [
+   "Built-in cupboards in both bedrooms",
+   "Tiled floors",
+   "Private balcony",
+   "Intercom"
+  ],
+  "photos": [
+   [
+    "b12",
+    "Living and dining area, open to the kitchen"
+   ],
+   [
+    "b11",
+    "Lounge with a full-width window"
+   ],
+   [
+    "b14",
+    "Dining table beside the lounge"
+   ],
+   [
+    "b04",
+    "White kitchen with a dark counter"
+   ],
+   [
+    "b02",
+    "Entrance and breakfast counter"
+   ],
+   [
+    "b06",
+    "Main bedroom"
+   ],
+   [
+    "b07",
+    "Main bedroom with built-in cupboards"
+   ],
+   [
+    "b09",
+    "Second bedroom"
+   ],
+   [
+    "b08",
+    "Bathroom with a bath"
+   ],
+   [
+    "b16",
+    "Balcony over the garden and pool"
+   ]
+  ]
+ },
+ {
+  "slug": "unit-116",
+  "name": "Unit 116",
+  "floor": "Ground floor",
+  "price": 499000,
+  "size": 80,
+  "parking": "One carport",
+  "levies": 2101,
+  "rates": null,
+  "listed": "2026-11-26",
+  "status": "For sale",
+  "agency": "Sotheby’s International Realty, Roodepoort",
+  "site": "Property24",
+  "url": "https://www.property24.com/for-sale/florida-lake/roodepoort/gauteng/1577/117853486",
+  "summary": "A ground-floor apartment with no stairs to climb. The lounge opens to the kitchen, and the garden starts outside the window.",
+  "features": [
+   "Built-in cupboards in both bedrooms",
+   "Separate bath and shower",
+   "Fibre internet",
+   "No pets allowed"
+  ],
+  "photos": [
+   [
+    "a04",
+    "Lounge seen from the kitchen counter"
+   ],
+   [
+    "a02",
+    "Lounge and kitchen"
+   ],
+   [
+    "a05",
+    "Kitchen with fitted appliances"
+   ],
+   [
+    "a06",
+    "Kitchen counter and hob"
+   ],
+   [
+    "a08",
+    "Main bedroom facing the garden"
+   ],
+   [
+    "a09",
+    "Main bedroom with built-in cupboards"
+   ],
+   [
+    "a10",
+    "Bathroom with a bath and a shower"
+   ],
+   [
+    "a01",
+    "Roses outside the lounge window"
+   ]
+  ]
+ },
+ {
+  "slug": "top-floor-unit",
+  "name": "Top-floor unit",
+  "floor": "Top floor",
+  "price": 550000,
+  "size": null,
+  "parking": null,
+  "levies": null,
+  "rates": null,
+  "listed": "2026-08-21",
+  "status": "For sale",
+  "agency": null,
+  "site": "Private Property",
+  "url": "https://www.privateproperty.co.za/for-sale/gauteng/west-rand/roodepoort/florida-lake/T5595064",
+  "summary": "A top-floor apartment with nobody above, an open-plan kitchen in warm wood and a private balcony.",
+  "features": [
+   "Open-plan kitchen and living area",
+   "Fitted oven and hob",
+   "Private balcony"
+  ],
+  "photos": [
+   [
+    "d04",
+    "Kitchen in warm wood with a dark counter"
+   ],
+   [
+    "d01",
+    "Living area and kitchen"
+   ],
+   [
+    "d05",
+    "Breakfast counter"
+   ],
+   [
+    "d09",
+    "Living area"
+   ],
+   [
+    "d02",
+    "Second bedroom"
+   ],
+   [
+    "d06",
+    "Tiled bathroom"
+   ]
+  ]
+ },
+ {
+  "slug": "two-bay-unit",
+  "name": "Unit with two parking bays",
+  "floor": null,
+  "price": 460000,
+  "size": null,
+  "parking": "Two bays",
+  "levies": null,
+  "rates": null,
+  "listed": "2024-10-29",
+  "status": "For sale",
+  "agency": "Livicton Properties",
+  "site": "Property24",
+  "url": "https://www.property24.com/for-sale/florida/roodepoort/gauteng/1574/115143499",
+  "summary": "The lowest price in the complex right now. An empty apartment with a wide lounge window, a balcony and two parking bays.",
+  "features": [
+   "Two parking bays",
+   "Balcony",
+   "Built-in cupboards"
+  ],
+  "photos": [
+   [
+    "c04",
+    "Lounge with a wide garden window"
+   ],
+   [
+    "c03",
+    "Kitchen with a breakfast counter"
+   ],
+   [
+    "c09",
+    "Bedroom window facing the trees"
+   ],
+   [
+    "c06",
+    "Bedroom with built-in cupboards"
+   ],
+   [
+    "c08",
+    "Bathroom"
+   ],
+   [
+    "c10",
+    "Balcony"
+   ]
+  ]
+ },
+ {
+  "slug": "unit-70",
+  "name": "Unit 70",
+  "floor": "First floor",
+  "price": 495000,
+  "size": null,
+  "parking": null,
+  "levies": 1026,
+  "rates": 73,
+  "listed": "2026-02-25",
+  "status": "Under offer",
+  "agency": null,
+  "site": "Private Property",
+  "url": "https://www.privateproperty.co.za/for-sale/gauteng/west-rand/roodepoort/florida-lake/70-flora-villas/1-hull-street/T3818361",
+  "summary": "A first-floor apartment with two spacious bedrooms and a quiet balcony. The seller has accepted an offer.",
+  "features": [
+   "Built-in cupboards in both bedrooms",
+   "Tiled living area and bathroom",
+   "Private balcony"
+  ],
+  "photos": [
+   [
+    "e03",
+    "Living area and kitchen"
+   ],
+   [
+    "e01",
+    "Lounge with a garden window"
+   ],
+   [
+    "e05",
+    "Kitchen counter"
+   ],
+   [
+    "e02",
+    "Kitchen looking into the lounge"
+   ],
+   [
+    "e07",
+    "Bedroom with built-in cupboards"
+   ],
+   [
+    "e08",
+    "Second bedroom"
+   ]
+  ]
+ }
+]

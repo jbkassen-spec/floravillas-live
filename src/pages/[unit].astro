@@ -1,0 +1,68 @@
+---
+import Page from '../layouts/Page.astro';
+import Photo from '../components/Photo.astro';
+import units from '../data/units.json';
+import { rand, longDate } from '../data/format.js';
+import { site } from '../data/site.js';
+export const getStaticPaths = () => units.map((unit) => ({ params: { unit: unit.slug }, props: { unit } }));
+const { unit } = Astro.props;
+const ask = 'Ask the agency';
+const facts = [
+  ['Bedrooms', 2], ['Bathrooms', 1],
+  ['Floor', unit.floor || ask],
+  ['Size', unit.size ? `${unit.size} m²` : ask],
+  ['Parking', unit.parking || ask],
+  ['Levies a month', unit.levies ? rand(unit.levies) : ask],
+  ['Rates a month', unit.rates ? rand(unit.rates) : ask],
+  ['Advertised since', longDate(unit.listed)],
+];
+const ld = (url) => [{
+  '@type': 'Offer',
+  url: url(`${unit.slug}.html`),
+  price: unit.price,
+  priceCurrency: 'ZAR',
+  availability: unit.status === 'For sale' ? 'https://schema.org/InStock' : 'https://schema.org/LimitedAvailability',
+  ...(unit.agency && { seller: { '@type': 'RealEstateAgent', name: unit.agency } }),
+  itemOffered: {
+    '@type': 'Apartment',
+    name: `${unit.name}, Flora Villas`,
+    description: unit.summary,
+    image: unit.photos.map(([id]) => url(`img/${id}-1400.webp`)),
+    numberOfBedrooms: 2,
+    numberOfBathroomsTotal: 1,
+    ...(unit.size && { floorSize: { '@type': 'QuantitativeValue', value: unit.size, unitCode: 'MTK' } }),
+    address: { '@type': 'PostalAddress', streetAddress: '1 Hull Street', addressLocality: 'Florida, Roodepoort', addressRegion: 'Gauteng', postalCode: '1710', addressCountry: 'ZA' },
+  },
+}];
+---
+<Page title={`${unit.name}, Flora Villas: 2-bed apartment, ${rand(unit.price)}`} {ld} crumbs={[['Units for sale', 'units.html'], [unit.name, `${unit.slug}.html`]]} description={`${unit.name} at Flora Villas in Florida, Roodepoort: two bedrooms, one bathroom, ${rand(unit.price)}. See photos, monthly costs and the selling agency.`} image={`img/${unit.photos[0][0]}-1400.webp`}>
+  <article class="wrap block first">
+    <p><a href="units.html">All units for sale</a></p>
+    <div class="unit-head">
+      <h1>{unit.name}</h1>
+      <p class="price">{rand(unit.price)}{unit.status !== 'For sale' && <span>{unit.status}</span>}</p>
+    </div>
+    <div class="gallery" data-gallery>
+      <div class="reel" tabindex="0" role="group" aria-label="Photos">
+        {unit.photos.map(([id, alt], i) => (
+          <figure><Photo {id} {alt} eager={i === 0} sizes="(max-width: 1240px) 90vw, 1000px" style={i === 0 ? `view-transition-name:${unit.slug}` : undefined} /><figcaption>{alt}</figcaption></figure>
+        ))}
+      </div>
+      <div class="reel-nav">
+        <span aria-live="polite" data-count>1 of {unit.photos.length}</span>
+        <button type="button" data-go="-1">Previous</button><button type="button" data-go="1">Next</button>
+      </div>
+    </div>
+    <div class="detail">
+      <div>
+        <p class="lead">{unit.summary}</p>
+        <ul class="plain">{unit.features.map((f) => <li>{f}</li>)}</ul>
+        <h2>View this unit</h2>
+        <p>{unit.agency ? `${unit.agency} is selling this unit.` : `The selling agency is named on the ${unit.site} advert.`} Contact them there to arrange a viewing.</p>
+        <a class="button" href={unit.url} rel="noopener">Contact the agency on {unit.site}</a>
+      </div>
+      <dl>{facts.map(([k, v]) => <div><dt>{k}</dt><dd class={v === ask ? 'muted' : undefined}>{v}</dd></div>)}</dl>
+    </div>
+    <p class="muted note">Details are as advertised, checked on {site.pricesChecked}.</p>
+  </article>
+</Page>

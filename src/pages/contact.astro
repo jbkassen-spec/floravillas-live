@@ -1,0 +1,30 @@
+---
+import Page from '../layouts/Page.astro';
+import units from '../data/units.json';
+import { inOrder } from '../data/format.js';
+import Email from '../components/Email.astro';
+import { site } from '../data/site.js';
+---
+<Page title="Contact and directions, Flora Villas, Roodepoort" description="Arrange a viewing, email us about the complex or get directions to Flora Villas at 1 Hull Street, Florida, Roodepoort." crumbs={[['Contact', 'contact.html']]}>
+  <section class="wrap block first">
+    <h1>Contact</h1>
+    <dl class="contact">
+      <div><dt>General enquiries</dt><dd><Email to="general" /></dd></div>
+      <div><dt>Phone</dt><dd><a href={site.phoneHref}>{site.phone}</a></dd></div>
+      <div><dt>Privacy and compliance</dt><dd><Email to="compliance" /></dd></div>
+      <div><dt>Address</dt><dd>{site.address}, 1710, on the corner of 1st Avenue. <a href={site.mapUrl} rel="noopener">Get directions</a></dd></div>
+    </dl>
+  </section>
+  <section class="wrap">
+    <div class="map" data-map={site.mapEmbed}>
+      <div><p>Google Maps can set cookies on your device, so the map is off until you allow it.</p><button class="button" type="button" data-consent="maps">Show the map</button></div>
+    </div>
+  </section>
+  <section class="wrap block">
+    <h2>View a unit</h2>
+    <p class="under">Each unit is sold by its own agency. Contact them through the advert.</p>
+    <ul class="agencies">
+      {inOrder(units).map((u) => <li><a href={`${u.slug}.html`}>{u.name}</a><span>{u.agency || 'Agency named on the advert'}</span><a href={u.url} rel="noopener">Advert on {u.site}</a></li>)}
+    </ul>
+  </section>
+</Page>

@@ -1,0 +1,29 @@
+---
+import Page from '../layouts/Page.astro';
+import Email from '../components/Email.astro';
+import { site } from '../data/site.js';
+---
+<Page title="Terms of use, FloraVillas" description="The terms for using the FloraVillas website, including how prices and unit details are sourced." crumbs={[['Terms of use', 'terms.html']]}>
+  <article class="wrap block first prose">
+    <h1>Terms of use</h1>
+    <p class="muted">Last updated {site.legalUpdated}</p>
+    <p class="lead">These terms apply when you use this website, which is run by {site.owner}.</p>
+    <h2>Units and prices</h2>
+    <p>Unit details come from the selling agencies’ public adverts. We check them from time to time, but a price can change or a unit can sell before we update the page. The advert and the agency’s own documents take priority over this website.</p>
+    <p>Nothing here is an offer to sell. A sale happens only through a written agreement signed by the buyer and the seller.</p>
+    <h2>We are not your estate agent</h2>
+    <p>This website does not act for buyers or sellers and does not give financial, tax or legal advice. Confirm the size, levies, rates and complex rules of a unit before you sign anything.</p>
+    <h2>Links to other websites</h2>
+    <p>We link to property portals, agencies and Google Maps. They are responsible for their own content and terms.</p>
+    <h2>Photos, logo and text</h2>
+    <p>The photos, logo and text belong to their owners. Please ask before you copy or publish them elsewhere.</p>
+    <h2>Fair use</h2>
+    <p>Do not try to break into the website, overload it, or use it to break the law.</p>
+    <h2>Our responsibility</h2>
+    <p>We take care to keep the website correct and available, but cannot promise that it always will be. As far as the law allows, we are not liable for loss caused by relying on it. Nothing in these terms limits your rights under the Consumer Protection Act 68 of 2008 or any other law that cannot be excluded.</p>
+    <h2>Changes and law</h2>
+    <p>We may update these terms, and the date above will show when. South African law applies.</p>
+    <h2>Questions</h2>
+    <p>Write to <Email to="compliance" />.</p>
+  </article>
+</Page>
