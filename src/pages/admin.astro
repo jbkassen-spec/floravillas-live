@@ -1,12 +1,11 @@
 ---
 import Page from '../layouts/Page.astro';
-import AdminHead from '../components/AdminHead.astro';
 ---
-<Page title="Manage residents, Flora Villas" description="Admin page for Flora Villas." noindex>
-  <section class="wrap block first account" id="admin" data-page="admin">
+<Page cover="b01" portal="staff" title="Manage residents, Flora Villas" description="Admin page for Flora Villas." noindex>
+  <section class="wrap block first sheet account" id="admin" data-page="admin">
     <p class="muted" id="loading">Loading residents.</p>
     <div id="admin-home" hidden>
-      <AdminHead here="admin.html" title="Residents" />
+      <h1>Residents</h1>
 
       <section id="slips" class="slips" hidden tabindex="-1" aria-label="New login slips">
         <div class="slips-head">

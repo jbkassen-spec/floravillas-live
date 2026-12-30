@@ -1,8 +1,8 @@
 ---
 import Page from '../layouts/Page.astro';
 ---
-<Page title="My account, Flora Villas" description="Account page for Flora Villas residents." noindex>
-  <section class="wrap block first account" id="account" data-page="account">
+<Page cover="b17" portal="resident" title="My account, Flora Villas" description="Account page for Flora Villas residents." noindex>
+  <section class="wrap block first sheet account resident" id="account" data-page="account">
     <p class="muted" id="loading">Loading your account.</p>
 
     <form id="new-password" class="form narrow" hidden novalidate>
@@ -17,22 +17,28 @@ import Page from '../layouts/Page.astro';
     </form>
 
     <div id="home" hidden>
-      <div class="head"><h1 id="hello"></h1><button class="button quiet" type="button" data-sign-out>Sign out</button></div>
+      <div class="greeting"><h1 id="hello"></h1><p id="hello-unit" class="muted"></p></div>
       <p id="to-admin" hidden><a href="admin-overview.html"></a></p>
+      <div class="now">
+        <div class="owe" id="owe" aria-live="polite"><p>Loading your bills.</p></div>
+        <div class="glance">
+          <div id="usage" hidden></div>
+          <div>
+            <h2>Moving something big?</h2>
+            <p class="muted">Tell us at least 48 hours before the truck comes.</p>
+            <p><a href="moving.html">Moving form</a></p>
+          </div>
+        </div>
+      </div>
       <section class="part" aria-labelledby="bills-title">
         <h2 id="bills-title">Bills</h2>
-        <p id="owed"></p>
+        <p id="no-bills" hidden>You have no bills here yet.</p>
         <ul id="bills" class="people"></ul>
         <p class="muted note" id="bills-note" hidden>A payment can take a few days to show here.</p>
       </section>
       <section class="part" aria-labelledby="meters-title">
         <h2 id="meters-title">Meters</h2>
         <div id="meters"></div>
-      </section>
-      <section class="part" aria-labelledby="moving-title">
-        <h2 id="moving-title">Moving</h2>
-        <p>Moving in, moving out or getting furniture delivered? Tell the office at least 48 hours before.</p>
-        <p><a class="button quiet" href="moving.html">Moving form</a></p>
       </section>
       <div class="detail">
         <div>

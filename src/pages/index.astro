@@ -1,6 +1,5 @@
 ---
 import Page from '../layouts/Page.astro';
-import Logo from '../components/Logo.astro';
 import Photo from '../components/Photo.astro';
 import UnitTile from '../components/UnitTile.astro';
 import units from '../data/units.json';
@@ -54,15 +53,21 @@ const ld = (url) => [
 ---
 <Page {ld} title="Flora Villas: two-bedroom apartments in Florida, Roodepoort" description={`Flora Villas is a secure garden complex near Florida Lake, Roodepoort, with a pool, playground and lapa. Two-bedroom apartments for sale from ${from}.`}>
   <section class="hero">
-    <div class="hero-panel">
-      <Logo mark="palm" title="" class="hero-palm" />
-      <div class="hero-text">
-        <h1>Two-bedroom apartments around a big green garden</h1>
-        <p>Flora Villas is a secure complex near Florida Lake, in Florida, Roodepoort.</p>
-        <a class="button" href="#about">Get to know the complex</a>
-      </div>
+    <Photo id="b01" eager alt="The pool and lawn at Flora Villas, with the apartments behind" />
+    <div class="hero-sheet">
+      <h1>Come home to the garden</h1>
+      <p class="lead">Two-bedroom apartments in a secure complex near Florida Lake, in Florida, Roodepoort. From {from}.</p>
+      <a href="#about">Get to know the complex</a>
     </div>
-    <div class="hero-photo"><Photo id="b01" eager alt="The pool and lawn at Flora Villas, with the apartments behind" sizes="(max-width: 900px) 100vw, 62vw" /></div>
+  </section>
+
+  <section class="wrap block sale" id="units">
+    <div>
+      <h2>For sale now</h2>
+      <p class="muted">{count} for sale, each with two bedrooms and one bathroom.</p>
+      <a class="button" href="units.html">View more units</a>
+    </div>
+    <ul class="tiles">{forSale.slice(0, 3).map((unit) => <UnitTile {unit} />)}</ul>
   </section>
 
   <section class="wrap block split flip" id="about">
@@ -74,14 +79,12 @@ const ld = (url) => [
     <Photo id="b16" alt="A balcony at Flora Villas looking over the garden and pool" sizes="(max-width: 900px) 100vw, 58vw" />
   </section>
 
-  <section class="tint" id="shared">
-    <div class="wrap block">
-      <h2>What everyone shares</h2>
-      <div class="explore" data-explore>
-        <div class="explore-photos">{shared.map(([, , id, alt], i) => <Photo {id} {alt} data-on={i === 0 ? '' : undefined} sizes="(max-width: 900px) 100vw, 58vw" />)}</div>
+  <section class="explore" id="shared" data-explore>
+      <div class="explore-photos">{shared.map(([, , id, alt], i) => <Photo {id} {alt} data-on={i === 0 ? '' : undefined} />)}</div>
+      <div class="wrap"><div class="explore-sheet">
+        <h2>What everyone shares</h2>
         <ul>{shared.map(([name, text], i) => <li><button type="button" aria-pressed={i === 0 ? 'true' : 'false'}><strong>{name}</strong><span>{text}</span></button></li>)}</ul>
-      </div>
-    </div>
+      </div></div>
   </section>
 
   <section class="wrap block split">
@@ -90,15 +93,6 @@ const ld = (url) => [
       <h2>Inside the apartments</h2>
       <p class="lead">Two bedrooms, one bathroom and an open lounge and kitchen, in about 80 m².</p>
       <p>Ground-floor units open towards the garden. Many of the upper units have a private balcony. Most bedrooms have built-in cupboards, and fibre internet is available.</p>
-    </div>
-  </section>
-
-  <section class="tint" id="units">
-    <div class="wrap block">
-      <h2>Apartments for sale</h2>
-      <p class="under">{count} for sale, from {from}.</p>
-      <ul class="tiles">{forSale.slice(0, 3).map((unit) => <UnitTile {unit} />)}</ul>
-      <a class="button" href="units.html">View more units</a>
     </div>
   </section>
 

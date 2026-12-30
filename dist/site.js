@@ -26,10 +26,10 @@
   document.getElementById('menu-open').addEventListener('click', () => menu.showModal());
   document.getElementById('menu-close').addEventListener('click', () => menu.close());
   for (const a of menu.querySelectorAll('a')) a.addEventListener('click', () => menu.close());
-  matchMedia('(min-width: 901px)').addEventListener('change', (e) => { if (e.matches) menu.close(); });
+  matchMedia('(min-width: 1001px)').addEventListener('change', (e) => { if (e.matches) menu.close(); });
 
   // On the home page, underline the section being read.
-  const spots = [...document.querySelectorAll('nav a[href*="#"]')].map((a) => [a, document.getElementById(a.hash.slice(1))]).filter(([, el]) => el);
+  const spots = [...document.querySelectorAll('nav a[href^="./#"]')].map((a) => [a, document.getElementById(a.hash.slice(1))]).filter(([, el]) => el);
   if (spots.length) {
     const watch = new IntersectionObserver((entries) => {
       for (const e of entries) for (const [a, el] of spots) if (el === e.target) {

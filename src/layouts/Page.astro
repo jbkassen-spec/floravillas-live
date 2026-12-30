@@ -1,14 +1,23 @@
 ---
 import Logo from '../components/Logo.astro';
 import Email from '../components/Email.astro';
+import Photo from '../components/Photo.astro';
 import { site } from '../data/site.js';
-const { title, description, noindex = false, image = 'img/share.jpg', ld, crumbs = [] } = Astro.props;
+const { title, description, noindex = false, image = 'img/share.jpg', ld, crumbs = [], cover, portal } = Astro.props;
 const here = Astro.url.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
 const live = Boolean(Astro.site);
 const canonical = live && new URL(here === 'index' ? './' : `${here}.html`, Astro.site).href;
 const url = (path) => new URL(path, Astro.site).href;
 const menu = [['./#about', 'About'], ['./#shared', 'Shared areas'], ['./#location', 'Location'], ['contact.html', 'Contact']];
 const nav = [['units.html', 'Units for sale'], ...menu];
+// Signed-in pages have their own menu. The server decides what each login may open; "reader" only keeps the menu short for the meter reader.
+const portals = {
+  staff: [['admin-overview.html', 'Overview'], ['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters', true], ['admin-report.html', 'Meter report'], ['admin-moves.html', 'Moves'], ['account.html', 'My account', true]],
+  resident: [['account.html', 'Home'], ['account.html#bills-title', 'Bills'], ['account.html#meters-title', 'Meters'], ['moving.html', 'Moving']],
+};
+const icons = ['M4 11l8-7 8 7v9H4zM10 20v-6h4v6', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 12l4-4', 'M2 7h12v9H2zM14 10h4l4 4v2h-8M5 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0'];
+const items = portals[portal] || menu;
+const link = ([href, label, reader]) => ({ href, label, class: portal === 'staff' && !reader ? 'not-reader' : undefined, 'aria-current': href === `${here}.html` ? 'page' : undefined });
 const unitsHere = here === 'units' ? 'page' : crumbs[0]?.[1] === 'units.html' ? 'true' : undefined;
 const legal = [['privacy.html', 'Privacy policy'], ['cookies.html', 'Cookie policy'], ['terms.html', 'Terms of use'], ['sitemap.html', 'Sitemap']];
 const graph = live ? [
@@ -44,18 +53,18 @@ const graph = live ? [
   <script is:inline>try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
   {graph.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')} />}
 </head>
-<body>
+<body data-portal={portal}>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top" id="top">
     <div class="wrap">
       <a href="./" class="brand"><Logo title="Flora Villas, home" /></a>
       <nav aria-label="Main">
-        {menu.map(([href, label]) => <a {href} aria-current={href === `${here}.html` ? 'page' : undefined}>{label}</a>)}
+        {items.map(link).map(({ label, ...a }) => <a {...a}>{label}</a>)}
       </nav>
       <button class="theme" type="button" id="theme" aria-label="Switch between light and dark">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" /></svg>
       </button>
-      <a class="button units-link" href="units.html" aria-current={unitsHere}>Units for sale</a>
+      {portal ? <button class="button quiet units-link" type="button" data-sign-out>Sign out</button> : <a class="button units-link" href="units.html" aria-current={unitsHere}>Units for sale</a>}
       <button class="menu-button" type="button" id="menu-open" aria-haspopup="dialog" aria-controls="menu">Menu</button>
     </div>
   </header>
@@ -66,12 +75,19 @@ const graph = live ? [
       <button class="menu-button" type="button" id="menu-close">Close</button>
     </div>
     <nav aria-label="Menu">
-      <a href="units.html" aria-current={unitsHere}>Units for sale</a>
-      {menu.map(([href, label]) => <a {href} aria-current={href === `${here}.html` ? 'page' : undefined}>{label}</a>)}
+      {!portal && <a href="units.html" aria-current={unitsHere}>Units for sale</a>}
+      {items.map(link).map(({ label, ...a }) => <a {...a}>{label}</a>)}
+      {portal && <button type="button" data-sign-out>Sign out</button>}
     </nav>
     <p>{site.address}<br /><a href={site.phoneHref}>{site.phone}</a></p>
   </dialog>
-  <main id="main"><slot /></main>
+  <main id="main">
+    {cover && <div class="cover"><Photo id={cover} eager /></div>}
+    <slot />
+  </main>
+  {portal === 'resident' && <nav class="tabs" aria-label="Your account">
+    {items.map(link).map(({ label, ...a }, i) => <a {...a}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[i]} /></svg>{label}</a>)}
+  </nav>}
   <footer>
     <div class="wrap foot">
       <Logo title="Flora Villas" />
