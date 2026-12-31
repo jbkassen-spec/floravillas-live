@@ -91,14 +91,40 @@
     });
   }
 
-  // Cookie choice. Google Maps is the only thing on the site that sets cookies, and it loads only after "maps".
+  // Visitor statistics, with Google Tag Manager. Only after "all", only on the live public pages, and never on a device where someone signed in to the portal.
+  let counting = false;
+  const count = () => {
+    const id = document.body.dataset.stats;
+    const home = document.querySelector('link[rel=canonical]')?.href;
+    let member = '1';
+    try { member = localStorage.getItem('fv-member'); } catch { /* storage blocked: do not count */ }
+    if (counting || !id || member || root.classList.contains('in-app') || !home || new URL(home).hostname !== location.hostname) return;
+    counting = true;
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+    gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtm.js?id=${id}`;
+    document.head.append(script);
+  };
+  const stopCounting = () => {
+    for (const name of document.cookie.split('; ').map((c) => c.split('=')[0]).filter((n) => /^_g(a|id|at)/.test(n))) {
+      for (const domain of ['', `; domain=${location.hostname}`, `; domain=.${location.hostname}`]) document.cookie = `${name}=; Max-Age=0; path=/${domain}`;
+    }
+    if (counting) location.reload(); // the only sure way to stop a script that runs
+  };
+
+  // Cookie choice: "needed", "maps" for only the map, or "all" for the map and the statistics.
   const banner = document.getElementById('cookies');
   const map = document.querySelector('[data-map]');
   const mapNotice = map?.firstElementChild;
   const readChoice = () => { try { return localStorage.getItem('fv-consent'); } catch { return null; } };
   const applyChoice = (choice) => {
+    if (choice === 'all') count(); else if (choice) stopCounting();
     if (!map) return;
-    if (choice === 'maps') {
+    if (choice === 'maps' || choice === 'all') {
       const frame = document.createElement('iframe');
       frame.src = map.dataset.map;
       frame.title = 'Map of Flora Villas, 1 Hull Street, Florida, Roodepoort';

@@ -25,6 +25,7 @@ require __DIR__ . '/overview.php';
 require __DIR__ . '/listings.php';
 require __DIR__ . '/push.php';
 require __DIR__ . '/signin.php';
+require __DIR__ . '/enquiries.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -514,6 +515,7 @@ overviewRoutes($route);
 listingRoutes($route, $id, $in);
 pushRoutes($route, $in);
 signInRoutes($route, $id, $in);
+enquiryRoutes($route, $id, $in);
 
 switch ($route) {
     case 'POST setup':

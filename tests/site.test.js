@@ -27,11 +27,11 @@ test('every local link, image, script and style exists and is relative', () => {
   }
 });
 
-test('every unit has a page with its price and advert, and is on the units page', () => {
+test('every unit has a page with its price and a way to ask about it, and is on the units page', () => {
   const list = read('units.html');
   for (const u of units) {
     const html = read(`${u.slug}.html`);
-    assert.ok(html.includes(rand(u.price)) && html.includes(u.url), u.slug);
+    assert.ok(html.includes(rand(u.price)) && html.includes('id="ask"'), u.slug);
     assert.ok(list.includes(`${u.slug}.html`), u.slug);
   }
 });
@@ -218,4 +218,20 @@ test('the site names the Android app and its key, so that the app opens without 
   assert.deepEqual(relation, ['delegate_permission/common.handle_all_urls']);
   assert.equal(target.package_name, 'za.co.floravillas.app');
   for (const key of target.sha256_cert_fingerprints) assert.match(key, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
+
+test('the unit and contact pages keep visitors here, instead of sending them to other property sites', () => {
+  for (const page of pages.filter((p) => !p.startsWith('admin'))) assert.ok(!/href="https:\/\/[^"]*(property24|privateproperty)/.test(read(page)), page);
+  for (const page of pages.filter((p) => /^unit-|-unit\.html$/.test(p) && !p.startsWith('admin'))) assert.match(read(page), /<form id="ask"/, page);
+});
+
+test('visitor statistics can run only on public pages, and never before consent', () => {
+  const counted = pages.filter((p) => /data-stats="GTM-/.test(read(p)));
+  assert.ok(counted.includes('index.html') && counted.includes('unit-130.html'));
+  for (const p of pages) {
+    const html = read(p);
+    assert.ok(!/<script[^>]+googletagmanager/.test(html), `${p} loads it without asking`);
+    assert.equal(/Content-Security-Policy"[^>]*googletagmanager/.test(html), counted.includes(p), p);
+    if (/^(admin|account|moving|listings|sign-in|setup|app)/.test(p)) assert.ok(!counted.includes(p), p);
+  }
 });

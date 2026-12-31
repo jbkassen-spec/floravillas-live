@@ -32,10 +32,14 @@ const graph = live ? [
 const boot = `try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}
   if(/FloraVillasApp/.test(navigator.userAgent)||navigator.standalone||matchMedia('(display-mode: standalone)').matches){document.documentElement.classList.add('in-app');document.querySelector('meta[name=viewport]').content+=', maximum-scale=1, user-scalable=no'}
   try{document.documentElement.dataset.text=localStorage.getItem('fv-text')||''}catch{}`;
-// Only our own scripts may run, and this one small script by its fingerprint. Nothing can be loaded from or sent to another site, except the map.
+// Visitor statistics are only for the public pages. They never run where people sign in or see their own details.
+const stats = live && !portal && !app && (!noindex || here === 'listing');
+const tag = stats ? ' https://www.googletagmanager.com' : '';
+const google = stats ? ' https://www.googletagmanager.com https://*.google-analytics.com' : '';
+// Only our own scripts may run, and this one small script by its fingerprint. Nothing can be loaded from or sent to another site, except the map and the statistics.
 const policy = [
-  "default-src 'none'", `script-src 'self' 'sha256-${createHash('sha256').update(boot).digest('base64')}'`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'",
-  "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'", 'frame-src https://www.google.com https://maps.google.com', "base-uri 'none'", "form-action 'self'",
+  "default-src 'none'", `script-src 'self' 'sha256-${createHash('sha256').update(boot).digest('base64')}'${tag}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob:${google}`, "font-src 'self'",
+  `connect-src 'self'${google}`, "manifest-src 'self'", "worker-src 'self'", 'frame-src https://www.google.com https://maps.google.com', "base-uri 'none'", "form-action 'self'",
 ].join('; ');
 ---
 <!DOCTYPE html>
@@ -72,7 +76,7 @@ const policy = [
   <script is:inline set:html={boot} />
   {graph.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')} />}
 </head>
-<body data-portal={portal}>
+<body data-portal={portal} data-stats={stats ? site.tagManager : undefined}>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top" id="top">
     <div class="wrap">
@@ -123,8 +127,8 @@ const policy = [
     </div>
   </footer>
   <section class="cookies" id="cookies" aria-label="Cookie choices" tabindex="-1" hidden>
-    <p><strong>Can we show Google Maps?</strong> The map on our contact page lets Google set cookies, so it stays off unless you allow it. Everything else works either way. <a href="cookies.html">Cookie policy</a></p>
-    <div><button class="button quiet" type="button" data-consent="needed">Only what’s needed</button><button class="button quiet" type="button" data-consent="maps">Allow maps</button></div>
+    <p><strong>Can we count visits and show Google Maps?</strong> Google sets cookies for both, so they stay off unless you allow them. Everything else works either way. <a href="cookies.html">Cookie policy</a></p>
+    <div><button class="button quiet" type="button" data-consent="needed">Only what’s needed</button><button class="button quiet" type="button" data-consent="all">Allow both</button></div>
   </section>
   <script is:inline src={file('site.js')} defer></script>
 </body>

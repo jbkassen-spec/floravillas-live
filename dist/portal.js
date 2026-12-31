@@ -172,7 +172,10 @@
   };
 
   // ---------- sign in ----------
-  const goHome = (user) => location.assign(homes[user.role] && !user.must_change && !user.needs_two_step ? homes[user.role][0] : 'account.html');
+  const goHome = (user) => {
+    try { localStorage.setItem('fv-member', '1'); } catch { /* storage blocked */ } // no visitor statistics on this device
+    location.assign(homes[user.role] && !user.must_change && !user.needs_two_step ? homes[user.role][0] : 'account.html');
+  };
   let ticket;
   if ($('signin')) $('was-away').hidden = location.hash !== '#away';
   onSubmit($('signin'), async (f) => {
@@ -784,6 +787,22 @@
   // ---------- admin: listings ----------
   if ($('admin-listings')) {
     const say = (text) => { $('page-message').textContent = text; };
+    const adverts = JSON.parse($('enquiries').dataset.adverts);
+    const loadEnquiries = async () => {
+      const { enquiries } = await api('admin/enquiries');
+      $('asked').hidden = !enquiries.length;
+      $('enquiries').replaceChildren(...enquiries.map((e) => {
+        const digits = e.phone.replace(/\D/g, '').replace(/^0/, '27');
+        const [agency, url] = adverts[e.about.split(',')[0]] || [];
+        const done = el('button', { type: 'button', textContent: 'Done' });
+        done.addEventListener('click', () => api(`admin/enquiries/${e.id}/done`, {}).then(loadEnquiries).catch((err) => say(err.message)));
+        return el('li', {}, el('div', {}, el('h3', { textContent: e.name }), el('p', { textContent: e.about }), e.message && el('p', { className: 'muted', textContent: e.message })),
+          el('div', {}, el('p', {}, el('a', { href: `tel:+${digits}`, textContent: e.phone }), ' ', el('a', { href: `https://wa.me/${digits}`, rel: 'noopener', textContent: 'WhatsApp' })),
+            url && el('p', { className: 'muted' }, 'Sold by ', el('a', { href: url, rel: 'noopener', textContent: agency })), el('p', { className: 'muted', textContent: longDate(e.created_at.slice(0, 10)) })),
+          el('div', { className: 'row-actions' }, e.done_at ? el('span', { className: 'muted', textContent: 'Done' }) : done));
+      }));
+    };
+    staff.then(loadEnquiries).catch(() => {}); // the listings below report a problem with the login
     const card = (l) => {
       const cents = (n) => n && rand(n * 100).slice(0, -3);
       const note = el('input', { type: 'text', maxLength: 500, id: `note-${l.id}`, value: l.office_note || '' });
@@ -824,7 +843,7 @@
       signed_in: 'signed in', signed_out: 'signed out', sign_in_failed: 'Wrong password', sign_in_blocked: 'Too many wrong tries, blocked for a while', code_failed: 'Wrong sign-in code', viewed: 'looked at',
       login_created: 'made a login', details_changed: 'changed details', password_reset: 'gave a new password', password_changed: 'changed the password', login_on: 'switched a login on', login_off: 'switched a login off',
       two_step_reset: 'Two-step sign-in reset from the hosting account', two_step_on: 'turned on two-step sign-in', two_step_off: 'turned off two-step sign-in', bill_sent: 'sent a bill', bill_file: 'added a PDF', bill_paid: 'marked a bill as paid', bill_unpaid: 'marked a bill as unpaid', bill_withdrawn: 'withdrew a bill',
-      message_sent: 'sent a message', report_downloaded: 'downloaded the meter report', first_admin: 'First admin made',
+      message_sent: 'sent a message', enquiry_done: 'finished with a question about a unit', report_downloaded: 'downloaded the meter report', first_admin: 'First admin made',
     };
     const failed = ['sign_in_failed', 'sign_in_blocked', 'code_failed'];
     let log = [];

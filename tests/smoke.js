@@ -22,7 +22,7 @@ for (const file of ['/.env', '/.git/config', '/.htaccess', '/config.php', '/flor
   const { status } = await get(file);
   check(`${file} is closed`, status === 403 || status === 404, `answered ${status}`);
 }
-for (const path of ['me', 'bills', 'meters', 'moves', 'notices', 'push/key', 'listings/mine', 'admin/people', 'admin/bills', 'admin/overview', 'admin/report/csv', 'admin/listings', 'admin/messages', 'admin/log']) {
+for (const path of ['me', 'bills', 'meters', 'moves', 'notices', 'push/key', 'listings/mine', 'admin/people', 'admin/bills', 'admin/overview', 'admin/report/csv', 'admin/listings', 'admin/messages', 'admin/log', 'admin/enquiries']) {
   const { status } = await get(`/api/${path}`);
   check(`/api/${path} needs a login`, status === 401, `answered ${status}`);
 }

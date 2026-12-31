@@ -1,7 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import units from '../data/units.json';
-import { inOrder } from '../data/format.js';
+import { inOrder, rand } from '../data/format.js';
 import Email from '../components/Email.astro';
 import { site } from '../data/site.js';
 ---
@@ -22,9 +22,9 @@ import { site } from '../data/site.js';
   </section>
   <section class="wrap block">
     <h2>View a unit</h2>
-    <p class="under">Each unit is sold by its own agency. Contact them through the advert.</p>
+    <p class="under">Open a unit and send us your question. We pass it on to the agency that is selling it.</p>
     <ul class="agencies">
-      {inOrder(units).map((u) => <li><a href={`${u.slug}.html`}>{u.name}</a><span>{u.agency || 'Agency named on the advert'}</span><a href={u.url} rel="noopener">Advert on {u.site}</a></li>)}
+      {inOrder(units).map((u) => <li><a href={`${u.slug}.html`}>{u.name}</a><span>{rand(u.price)}</span><a href={`${u.slug}.html#ask`}>Ask about this unit</a></li>)}
     </ul>
   </section>
 </Page>

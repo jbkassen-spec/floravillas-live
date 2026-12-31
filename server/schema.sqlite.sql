@@ -249,6 +249,18 @@ CREATE TABLE IF NOT EXISTS two_step_waiting (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- Questions about units from the public pages. Deleted after 180 days.
+CREATE TABLE IF NOT EXISTS enquiries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  about TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  message TEXT NULL,
+  ip TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  done_at TEXT NULL
+);
+
 CREATE INDEX IF NOT EXISTS users_unit ON users (unit);
 CREATE INDEX IF NOT EXISTS login_attempts_login_at ON login_attempts (login, at);
 CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);

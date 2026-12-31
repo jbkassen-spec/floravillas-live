@@ -1,4 +1,5 @@
 ---
+import { file } from '../data/files.js';
 import Page from '../layouts/Page.astro';
 import Photo from '../components/Photo.astro';
 import units from '../data/units.json';
@@ -10,7 +11,7 @@ import Crumbs from '../components/Crumbs.astro';
 import UnitTile from '../components/UnitTile.astro';
 export const getStaticPaths = () => units.map((unit) => ({ params: { unit: unit.slug }, props: { unit } }));
 const { unit } = Astro.props;
-const ask = 'Ask the agency';
+const ask = 'Ask us';
 const others = inOrder(units).filter((u) => u !== unit && u.status === 'For sale').slice(0, 3);
 const trail = [['Units for sale', 'units.html'], [unit.name, `${unit.slug}.html`]];
 const facts = [
@@ -41,7 +42,7 @@ const ld = (url) => [{
   },
 }];
 ---
-<Page image={`img/share-${unit.slug}.jpg`} imageAlt={`${unit.name} at Flora Villas`} title={`${unit.name}, Flora Villas, Roodepoort: 2-bed, ${rand(unit.price)}`} {ld} crumbs={trail} description={`${unit.name} at Flora Villas in Florida, Roodepoort: two bedrooms, one bathroom, ${rand(unit.price)}. See photos, monthly costs and the selling agency.`}>
+<Page image={`img/share-${unit.slug}.jpg`} imageAlt={`${unit.name} at Flora Villas`} title={`${unit.name}, Flora Villas, Roodepoort: 2-bed, ${rand(unit.price)}`} {ld} crumbs={trail} description={`${unit.name} at Flora Villas in Florida, Roodepoort: two bedrooms, one bathroom, ${rand(unit.price)}. See photos and monthly costs, and arrange a viewing.`}>
   <article class="wrap block first">
     <Crumbs {trail} />
     <div class="unit-head">
@@ -63,9 +64,21 @@ const ld = (url) => [{
       <div>
         <p class="lead">{unit.summary}</p>
         <ul class="plain">{unit.features.map((f) => <li>{f}</li>)}</ul>
-        <h2>View this unit</h2>
-        <p>{unit.agency ? `${unit.agency} is selling this unit.` : `The selling agency is named on the ${unit.site} advert.`} Contact them there to arrange a viewing.</p>
-        <a class="button" href={unit.url} rel="noopener">Contact the agency on {unit.site}</a>
+        <h2>Ask about this unit</h2>
+        <form id="ask" class="form narrow" novalidate>
+          <input type="hidden" name="about" value={`${unit.name}, ${rand(unit.price)}`} />
+          <label for="ask-name">Your name</label>
+          <input id="ask-name" name="name" maxlength="80" autocomplete="name" required />
+          <label for="ask-phone">Phone number</label>
+          <input id="ask-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" required />
+          <label for="ask-message">Your question, if you have one</label>
+          <textarea id="ask-message" name="message" rows="3" maxlength="1000" placeholder="When can I see it?"></textarea>
+          <div class="trap" aria-hidden="true"><label for="ask-website">Website</label><input id="ask-website" name="website" tabindex="-1" autocomplete="off" /></div>
+          <button class="button" type="submit">Send</button>
+          <p class="message" role="status"></p>
+          <p class="muted note">We pass this on to {unit.agency ? `${unit.agency}, who is` : 'the agency that is'} selling the unit, so that they can call you. <a href="privacy.html">Privacy policy</a></p>
+        </form>
+        <p>Prefer to talk? Call <a href={site.phoneHref}>{site.phone}</a>.</p>
       </div>
       <dl>{facts.map(([k, v]) => <div><dt>{k}</dt><dd class={v === ask ? 'muted' : undefined}>{v}</dd></div>)}</dl>
     </div>
@@ -76,4 +89,5 @@ const ld = (url) => [{
     <ul class="tiles">{others.map((u) => <UnitTile unit={u} />)}</ul>
     <p class="after"><a href="units.html">All units for sale</a>, the <a href="buying-an-apartment.html">buying guide</a> and <a href="florida-roodepoort.html">life in Florida, Roodepoort</a></p>
   </section>
+  <script is:inline src={file('enquiry.js')} defer></script>
 </Page>
