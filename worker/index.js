@@ -109,6 +109,27 @@ const own = (u) => ({ login: u.login, first_name: u.first_name, last_name: u.las
 const billRow = (b) => ({ id: b.id, title: b.title, period: b.period, unit: b.unit, cents: b.amount_cents, due_on: b.due_on, paid: b.paid_at !== null, has_file: b.file !== null });
 const moveRow = ({ user_id, decided_by, decided_at, first_name, last_name, ...m }) => ({ ...m, intercom: !!m.intercom, owner_agreed: !!m.owner_agreed, created_at: stamp(m.created_at) });
 
+// Seconds without activity, and seconds in all, before someone must sign in again. The same as STAY in server/signin.php.
+const STAY = { admin: [1800, DAY / 2], shareholder: [3600, DAY / 2], agent: [3600, DAY / 2], reader: [7200, DAY / 2], resident: [2 * DAY, 7 * DAY] };
+
+// ---------- codes from an authenticator app (RFC 6238) ----------
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const tempPassword = () => {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes
+  const picks = [];
+  while (picks.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) picks.push(letters[n % 31]); }
+  return picks.join('').replace(/(.{4})(?=.)/g, '$1-');
+};
+const newSecret = () => [...crypto.getRandomValues(new Uint8Array(32))].map((n) => BASE32[n & 31]).join('');
+const codeAt = async (secret, step) => {
+  const bits = [...secret].map((c) => BASE32.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from(bits.match(/.{8}/g), (b) => parseInt(b, 2)), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const count = new DataView(new ArrayBuffer(8));
+  count.setUint32(4, step);
+  const h = new DataView(await crypto.subtle.sign('HMAC', key, count.buffer));
+  return String((h.getUint32(h.getUint8(19) & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+
 /** Everything one request needs. */
 class Api {
   constructor(request, env, ctx) {
@@ -128,13 +149,30 @@ class Api {
   get token() { return (this.request.headers.get('Cookie') || '').match(/(?:^|;\s*)fv_session=([0-9a-f]+)/)?.[1] || ''; }
   setCookie(token, life) { this.cookies.push(`fv_session=${token}; Path=/api; Max-Age=${life}; HttpOnly; SameSite=Strict${this.env.INSECURE_HTTP_FOR_TESTS ? '' : '; Secure'}`); }
   async startSession(user) {
-    const life = user.role === 'resident' ? 7 * DAY : DAY / 2;
+    const life = STAY[user.role][1];
     const token = randomHex(32);
-    await this.env.DB.batch([this.sql('DELETE FROM sessions WHERE expires_at < ?', now()), this.sql('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', await sha(token), user.id, now() + life)]);
+    await this.env.DB.batch([this.sql('DELETE FROM sessions WHERE expires_at < ?', now()), this.sql('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', await sha(token), user.id, now() + life),
+      this.sql('DELETE FROM session_use WHERE token_hash NOT IN (SELECT token_hash FROM sessions)'), this.sql('INSERT INTO session_use (token_hash, seen_at) VALUES (?,?)', await sha(token), now())]);
     this.setCookie(token, life);
   }
   async user(passwordSet = true) {
-    const u = this.token && await this.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1', await sha(this.token), now());
+    const mark = this.token && await sha(this.token);
+    const u = mark && await this.one('SELECT u.*, s.expires_at, v.seen_at FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN session_use v ON v.token_hash = s.token_hash WHERE s.token_hash = ? AND u.active = 1', mark);
+    if (u) {
+      const clock = now() + (this.env.INSECURE_HTTP_FOR_TESTS ? Number(this.request.headers.get('X-Test-Later')) || 0 : 0); // only the tests can move the time
+      const left = () => (u.seen_at === null ? 0 : Math.max(0, Math.min(u.seen_at + STAY[u.role][0], u.expires_at) - clock));
+      u.left = left();
+      if (!u.left) {
+        await this.run('DELETE FROM sessions WHERE token_hash = ?', mark);
+        throw new Fail(401, 'Please sign in.');
+      }
+      // A request that the page makes by itself does not count as activity.
+      if (this.url.searchParams.get('quiet') !== '1' && u.seen_at < now() - 30) {
+        u.seen_at = now();
+        await this.run('UPDATE session_use SET seen_at = ? WHERE token_hash = ?', u.seen_at, mark);
+        u.left = left();
+      }
+    }
     if (!u) throw new Fail(401, 'Please sign in.');
     if (passwordSet && u.must_change) throw new Fail(403, 'Choose your own password first.');
     return u;
@@ -182,6 +220,31 @@ class Api {
       const res = await fetch(p.address, { method: 'POST', redirect: 'manual', headers: { Authorization: `vapid t=${claim}.${signed}, k=${open}`, TTL: '86400', Urgency: 'normal' } });
       if (res.status === 404 || res.status === 410) await this.run('DELETE FROM push_phones WHERE id = ?', p.id); // the app was removed from that phone
     }));
+  }
+  // ---------- second step ----------
+  async hasTwoStep(id) { return !!await this.one('SELECT 1 AS x FROM two_step WHERE user_id = ? AND on_at IS NOT NULL', id); }
+  async own(u) { return { ...own(u), two_step: await this.hasTwoStep(u.id) }; }
+  twoStepOff(id) { return this.env.DB.batch(['two_step', 'two_step_codes', 'two_step_waiting'].map((t) => this.sql(`DELETE FROM ${t} WHERE user_id = ?`, id))); }
+  /** Uses up a code from the app, or a recovery code. Each works once. */
+  async useCode(id, given, recovery = true) {
+    const code = typeof given === 'string' ? given.replace(/[\s-]+/g, '').toLowerCase() : '';
+    const row = await this.one('SELECT secret FROM two_step WHERE user_id = ?', id);
+    if (!row) return false;
+    if (/^\d{6}$/.test(code)) {
+      const at = Math.floor(now() / 30);
+      for (const step of [at - 1, at, at + 1]) if (await codeAt(row.secret, step) === code) return (await this.run('UPDATE two_step SET used_step = ?1 WHERE user_id = ?2 AND used_step < ?1', step, id)).meta.changes === 1;
+      return false;
+    }
+    return recovery && (await this.run('DELETE FROM two_step_codes WHERE user_id = ? AND code_hash = ?', id, await sha(code))).meta.changes === 1;
+  }
+  async checkCurrent(u, password) {
+    await this.countTry(u.login);
+    if (typeof password !== 'string' || !await check(password, u.password_hash)) throw new Fail(422, 'Your current password is not right.');
+  }
+  async signIn(u) {
+    await this.env.DB.batch([this.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, `${u.login}#code`), this.sql('UPDATE users SET last_login_at = ? WHERE id = ?', now(), u.id)]);
+    await this.startSession(u);
+    return { user: await this.own(u) };
   }
   async adminIds() { return (await this.all("SELECT id FROM users WHERE role = 'admin' AND active = 1")).map((u) => u.id); }
   /** At most this many changes a minute for one person, or for one connection when nobody is signed in. */
@@ -349,7 +412,7 @@ class Api {
     if (!this.env.SETUP_KEY) throw new Fail(503, 'Online accounts are not open yet. For help, use the email addresses below.');
     const { method } = this.request;
     const path = this.url.pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
-    const m = path.match(/^(.*\/)(\d{1,9})(\/[a-z]+)?$/);
+    const m = path.match(/^(.*\/)(\d{1,9})(\/[a-z-]+)?$/);
     const id = m ? Number(m[2]) : 0;
     const route = `${method} ${m ? `${m[1]}#${m[3] || ''}` : path}`;
     if (this.url.protocol !== 'https:' && !this.env.INSECURE_HTTP_FOR_TESTS) throw new Fail(403, 'Please use https.');
@@ -501,16 +564,71 @@ const routes = {
     const ok = await check(typeof input.password === 'string' ? input.password : '', u?.password_hash);
     if (!u || !ok || !u.active) throw new Fail(401, 'The login name or password is not right.');
     if (u.must_change && u.temp_expires < now()) throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
-    await a.env.DB.batch([a.sql('DELETE FROM login_attempts WHERE login = ?', login), a.sql('UPDATE users SET last_login_at = ? WHERE id = ?', now(), u.id)]);
+    await a.run('DELETE FROM login_attempts WHERE login = ?', login);
+    if (await a.hasTwoStep(u.id)) {
+      const ticket = randomHex(32);
+      await a.env.DB.batch([a.sql('DELETE FROM two_step_waiting WHERE expires_at < ?', now()), a.sql('INSERT INTO two_step_waiting (token_hash, user_id, mark, expires_at) VALUES (?,?,?,?)', await sha(ticket), u.id, await sha(u.password_hash), now() + 300)]);
+      return { ticket };
+    }
+    return a.signIn(u);
+  },
+  async 'POST login/code'(a, input) {
+    const u = await a.one('SELECT u.*, w.mark FROM two_step_waiting w JOIN users u ON u.id = w.user_id WHERE w.token_hash = ? AND w.expires_at > ? AND u.active = 1', await sha(typeof input.ticket === 'string' ? input.ticket : ''), now());
+    if (!u || u.mark !== await sha(u.password_hash)) throw new Fail(401, 'That took too long. Sign in with your password again.');
+    await a.countTry(`${u.login}#code`);
+    if (!await a.useCode(u.id, input.code)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    await a.run('DELETE FROM two_step_waiting WHERE user_id = ?', u.id);
+    return a.signIn(u);
+  },
+  async 'POST two-step/start'(a, input) {
+    const u = await a.user();
+    await a.checkCurrent(u, input.current);
+    if (await a.hasTwoStep(u.id)) throw new Fail(409, 'Two-step sign-in is already on.');
+    await a.twoStepOff(u.id);
+    const secret = newSecret();
+    await a.env.DB.batch([a.sql('INSERT INTO two_step (user_id, secret, used_step) VALUES (?,?,0)', u.id, secret), a.sql('DELETE FROM login_attempts WHERE login = ?', u.login)]);
+    return { secret, link: `otpauth://totp/${encodeURIComponent(`Flora Villas:${u.login}`)}?secret=${secret}&issuer=Flora%20Villas` };
+  },
+  async 'POST two-step/on'(a, input) {
+    const u = await a.user();
+    await a.countTry(`${u.login}#code`);
+    if (await a.hasTwoStep(u.id)) throw new Fail(409, 'Two-step sign-in is already on.');
+    if (!await a.useCode(u.id, input.code, false)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    const codes = Array.from({ length: 8 }, tempPassword);
+    await a.env.DB.batch([
+      a.sql('UPDATE two_step SET on_at = ? WHERE user_id = ?', now(), u.id),
+      ...await Promise.all(codes.map(async (c) => a.sql('INSERT INTO two_step_codes (user_id, code_hash) VALUES (?,?)', u.id, await sha(c.replaceAll('-', ''))))),
+      a.sql('DELETE FROM sessions WHERE user_id = ?', u.id), // other devices need the code too
+      a.sql('DELETE FROM login_attempts WHERE login = ?', `${u.login}#code`), a.audit(u.id, 'two_step_on', u.id),
+    ]);
     await a.startSession(u);
-    return { user: own(u) };
+    return { codes };
+  },
+  async 'POST two-step/off'(a, input) {
+    const u = await a.user();
+    await a.checkCurrent(u, input.current);
+    await a.countTry(`${u.login}#code`);
+    if (!await a.useCode(u.id, input.code)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    await a.twoStepOff(u.id);
+    await a.env.DB.batch([a.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, `${u.login}#code`), a.audit(u.id, 'two_step_off', u.id)]);
+    return { ok: true };
+  },
+  // For someone who lost their phone and their recovery codes.
+  async 'POST admin/people/#/two-step-off'(a, input, id) {
+    const admin = await a.admin();
+    const u = await a.find('users', id, 'That person was not found.');
+    if (id === admin.id) throw new Fail(422, 'Turn off your own two-step sign-in on your account page.');
+    await a.twoStepOff(u.id);
+    await a.env.DB.batch([a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM login_attempts WHERE login = ?', `${u.login}#code`), a.audit(admin.id, 'two_step_off', id)]);
+    await a.notify([id], 'Two-step sign-in is off', 'The office turned it off. If you did not ask for this, tell the office.', 'account.html#more');
+    return { ok: true };
   },
   async 'POST logout'(a) {
     await a.run('DELETE FROM sessions WHERE token_hash = ?', await sha(a.token));
     a.setCookie('', 0);
     return { ok: true };
   },
-  async 'GET me'(a) { return { user: own(await a.user(false)) }; },
+  async 'GET me'(a) { const u = await a.user(false); return { user: await a.own(u), left: u.left }; },
   async 'POST password'(a, input) {
     const u = await a.user(false);
     if (!u.must_change) {
@@ -524,7 +642,7 @@ const routes = {
       a.sql('DELETE FROM sessions WHERE user_id = ?', u.id), a.sql('DELETE FROM login_attempts WHERE login = ?', u.login), a.audit(u.id, 'password_changed', u.id),
     ]);
     await a.startSession(u);
-    return { user: { ...own(u), must_change: false } };
+    return { user: { ...await a.own(u), must_change: false } };
   },
   async 'POST details'(a, input) {
     const u = await a.user();
@@ -541,7 +659,7 @@ const routes = {
   // ---------- admin: people ----------
   async 'GET admin/people'(a) {
     const viewer = await a.only('admin', 'shareholder');
-    const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
+    const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at, (SELECT COUNT(*) FROM two_step t WHERE t.user_id = users.id AND t.on_at IS NOT NULL) AS two_step FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
     return {
       people: people.map((p) => hideContacts({ ...p, last_login_at: stamp(p.last_login_at), details_confirmed_at: stamp(p.details_confirmed_at) }, viewer)),
       corrections: viewer.role !== 'admin' ? [] : (await a.all('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')).map((c) => ({ ...c, created_at: stamp(c.created_at) })),
@@ -585,10 +703,7 @@ const routes = {
     const admin = await a.admin();
     const u = await a.find('users', id, 'That person was not found.');
     if (id === admin.id) throw new Fail(422, 'Change your own password on your account page.');
-    const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
-    const picks = [];
-    while (picks.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) picks.push(letters[n % 31]); }
-    const temp = picks.join('').replace(/(.{4})(?=.)/g, '$1-');
+    const temp = tempPassword();
     await a.env.DB.batch([
       a.sql('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', await hashTemp(temp), now() + TEMP_DAYS * DAY, id),
       a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM push_phones WHERE user_id = ?', id), a.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, u.email ?? u.login), a.audit(admin.id, 'password_reset', id),

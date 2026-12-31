@@ -3,8 +3,10 @@ import Page from '../layouts/Page.astro';
 import Email from '../components/Email.astro';
 import { site } from '../data/site.js';
 const rows = [
-  ['fv_session', 'Flora Villas', 'A cookie that keeps you signed in to the residents’ portal. Set only when you sign in.', '7 days for residents, 12 hours for the office. Signing out removes it'],
+  ['fv_session', 'Flora Villas', 'A cookie that keeps you signed in to the residents’ portal. Set only when you sign in.', 'At most 7 days for residents and 12 hours for others. Sooner if you sign out or do nothing for a while'],
   ['fv-theme', 'Flora Villas', 'Remembers light or dark mode, if you change it.', 'Until you clear it'],
+  ['fv-text', 'Flora Villas', 'Remembers the text size, if you change it.', 'Until you clear it'],
+  ['fv-push-later', 'Flora Villas', 'Remembers that you said “Not now” to notifications.', 'Until you clear it'],
   ['fv-consent', 'Flora Villas', 'Remembers your answer about maps.', 'Until you clear it'],
   ['Google Maps cookies', 'Google', 'Set by Google when the map loads. Only if you allow maps.', 'Set by Google'],
 ];

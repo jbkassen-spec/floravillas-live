@@ -501,3 +501,14 @@ body:not([data-role="admin"]) .edit, body[data-role="shareholder"] .reads, body[
   .reel figure { flex-basis: 90%; }
   .reel img { height: 60vw; }
 }
+.two-step { margin-block-start: var(--s4); padding-block-start: var(--s3); border-block-start: 1px solid var(--line); }
+.two-step > h3 { margin-block-end: var(--s1); }
+.two-step > .button { margin-block-start: var(--s2); }
+.two-step form, #ts-codes { margin-block-start: var(--s3); }
+.qr { width: 13rem; padding: 0.75rem; border-radius: 6px; background: #fff; }
+.qr svg { display: block; width: 100%; height: auto; }
+.two-step code, #ts-codes li { font-family: ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+#ts-codes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.5rem; margin-block: var(--s2); }
+.saving.away-soon { white-space: normal; width: max-content; max-width: calc(100vw - 2rem); }
+main .sheet > .notice:first-child { margin-block-end: var(--s3); }
+.two-step form, #ts-codes { scroll-margin-block-start: 6rem; }

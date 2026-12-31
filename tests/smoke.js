@@ -18,7 +18,7 @@ const home = await get('/');
 check('pages allow only our own scripts', /Content-Security-Policy" content="default-src 'none'/.test(home.text));
 for (const [name, want] of [['x-content-type-options', /nosniff/], ['x-frame-options', /SAMEORIGIN/], ['strict-transport-security', /max-age=\d{7,}/], ['referrer-policy', /strict-origin/]]) check(`header ${name}`, want.test(home.headers.get(name) || ''), home.headers.get(name) || 'missing');
 check('a missing page answers 404', (await get('/no-such-page')).status === 404);
-for (const file of ['/.env', '/.git/config', '/.htaccess', '/config.php', '/floravillas-private/config.php', '/floravillas-private/portal.sqlite', '/floravillas-private/push-key.pem', '/floravillas-private/setup-code.txt', '/portal.sqlite', '/floravillas-app/api.php', '/server/api.php', '/package.json', '/error_log']) {
+for (const file of ['/.env', '/.git/config', '/.htaccess', '/config.php', '/floravillas-private/config.php', '/floravillas-private/portal.sqlite', '/floravillas-private/push-key.pem', '/floravillas-private/setup-code.txt', '/floravillas-app/signin.php', '/portal.sqlite', '/floravillas-app/api.php', '/server/api.php', '/package.json', '/error_log']) {
   const { status } = await get(file);
   check(`${file} is closed`, status === 403 || status === 404, `answered ${status}`);
 }
@@ -32,6 +32,6 @@ check('a request from another website is refused', (await post('/api/login', {},
 for (const method of ['PUT', 'DELETE']) check(`${method} is refused`, (await get('/api/me', { method })).status === 405);
 const attack = await post('/api/login', { login: "' OR '1'='1", password: "' OR '1'='1" });
 check('a database attack is only a wrong password', attack.status === 401, `answered ${attack.status}`);
-for (const file of ['/portal.js', '/site.js', '/listings.js', '/sw.js']) check(`${file} holds no secrets`, !/(BEGIN [A-Z ]*PRIVATE KEY|password_hash|setup_key|api[_-]?key\s*[:=]\s*['"])/i.test((await get(file)).text));
+for (const file of ['/portal.js', '/site.js', '/listings.js', '/sw.js', '/qrcode.js']) check(`${file} holds no secrets`, !/(BEGIN [A-Z ]*PRIVATE KEY|password_hash|setup_key|api[_-]?key\s*[:=]\s*['"])/i.test((await get(file)).text));
 console.log(bad ? `\n${bad} problem${bad === 1 ? '' : 's'}.` : '\nAll good.');
 process.exit(bad ? 1 : 0);

@@ -218,6 +218,37 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL
 );
 
+-- When each session was last used.
+CREATE TABLE IF NOT EXISTS session_use (
+  token_hash TEXT PRIMARY KEY,
+  seen_at TEXT NOT NULL
+);
+
+-- The second step at sign-in: the key shared with the person's authenticator app. It is on once on_at is set.
+CREATE TABLE IF NOT EXISTS two_step (
+  user_id INTEGER PRIMARY KEY,
+  secret TEXT NOT NULL,
+  used_step INTEGER NOT NULL,
+  on_at TEXT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS two_step_codes (
+  user_id INTEGER NOT NULL,
+  code_hash TEXT NOT NULL,
+  PRIMARY KEY (user_id, code_hash),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- People who gave the right password and still have to give a code.
+CREATE TABLE IF NOT EXISTS two_step_waiting (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  mark TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS users_unit ON users (unit);
 CREATE INDEX IF NOT EXISTS login_attempts_login_at ON login_attempts (login, at);
 CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);

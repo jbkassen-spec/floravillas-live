@@ -180,6 +180,9 @@ function pushRoutes(string $route, array $in): void
             $unit = $to === 'unit' ? unitNumber($in['unit'] ?? null) : null;
             $audience = $unit === null ? $to : "unit $unit";
             begin();
+            if (!onFile()) {
+                q('SELECT id FROM users WHERE id = ? FOR UPDATE', [$admin['id']])->fetch(); // quick taps wait for each other
+            }
             if (q('SELECT 1 FROM messages WHERE title = ? AND body = ? AND audience = ? AND created_at > ?', [$title, $body, $audience, at(-600)])->fetchColumn()) {
                 rollBack();
                 throw new Fail(409, 'You sent the same message a moment ago.');

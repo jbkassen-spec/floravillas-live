@@ -5,7 +5,7 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
   // The tap is empty. The text comes from our own server, and only while this person is signed in.
   let news = { title: 'Flora Villas', body: 'There is something new for you.', page: 'account.html', id: 'new' };
   try {
-    const res = await fetch('api/notices', { cache: 'no-store' });
+    const res = await fetch('api/notices?quiet=1', { cache: 'no-store' });
     const next = res.ok && (await res.json()).notices.find((n) => !n.seen);
     if (next) news = next;
   } catch { /* no connection: show the general text */ }

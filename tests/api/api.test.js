@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createPublicKey, verify } from 'node:crypto';
+import { createHmac, createPublicKey, verify } from 'node:crypto';
 import { KEY, visitor } from './server.js';
 
 // FV_TARGET=worker tests the Cloudflare version. Without it, the PHP version is tested.
@@ -9,7 +9,8 @@ const { start } = await import(process.env.FV_TARGET === 'worker' ? './worker.js
 
 let server, admin, slip;
 const PASS = 'correct horse battery';
-const fresh = () => visitor(server.base);
+let from = ''; // the address that visitors come from
+const fresh = () => visitor(server.base, from);
 const thandi = { first_name: 'Thandi', last_name: 'Nkosi', unit: '130', relation: 'owner', email: 'Thandi@Example.com' };
 /** Creates a person and signs them in with their own password. */
 const resident = async (details) => {
@@ -520,7 +521,94 @@ test('tapping quickly saves once, and a flood is stopped', async () => {
   assert.equal((await admin.call('notices/seen', {})).status, 200, 'others carry on');
 });
 
+test('each kind of login is signed out after its own time without activity', async () => {
+  const later = (s) => ({ headers: { 'X-Test-Later': String(s) } });
+  const seat = async (role, extra = {}) => (await resident({ first_name: 'Idle', last_name: `Role ${role}`, role, ...extra })).v;
+  for (const [role, minutes] of [['reader', 120], ['shareholder', 60], ['agent', 60], ['resident', 2880]]) {
+    const v = await seat(role, role === 'resident' ? { unit: '79', relation: 'owner' } : {});
+    const { left } = (await v.call('me')).body;
+    assert.ok(left > minutes * 60 - 20 && left <= minutes * 60, `${role}: ${left}`);
+    assert.equal((await v.call('me?quiet=1', undefined, later(minutes * 60 - 60))).status, 200, role);
+    assert.equal((await v.call('me?quiet=1', undefined, later(minutes * 60 + 5))).status, 401, role);
+    assert.equal((await v.call('me')).status, 401, `${role} stays signed out`);
+  }
+  const { left } = (await admin.call('me')).body;
+  assert.ok(left > 1770 && left <= 1800, `admin: ${left}`);
+});
+
+/** What an authenticator app shows. Written separately from the server's own version. */
+const appCode = (secret, shift = 0) => {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let big = 0n;
+  for (const c of secret) big = big * 32n + BigInt(abc.indexOf(c));
+  const count = Buffer.alloc(8);
+  count.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + shift));
+  const h = createHmac('sha1', Buffer.from(big.toString(16).padStart(40, '0'), 'hex')).update(count).digest();
+  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+
+test('two-step sign-in needs the code, and each code works once', async () => {
+  from = '192.0.2.1';
+  const p = await resident({ first_name: 'Two', last_name: 'Step', unit: '80', relation: 'owner' });
+  assert.equal((await fresh().call('two-step/start', { current: PASS })).status, 401);
+  assert.equal((await p.v.call('two-step/start', { current: 'wrong password' })).status, 422);
+  const { secret, link } = (await p.v.call('two-step/start', { current: PASS })).body;
+  assert.match(secret, /^[A-Z2-7]{32}$/);
+  assert.ok(link.startsWith('otpauth://totp/Flora%20Villas') && link.includes(secret));
+  // Not on until a code proves that the app works.
+  assert.ok((await fresh().call('login', { login: p.login, password: PASS })).body.user);
+  assert.equal((await p.v.call('two-step/on', { code: 'abcdef' })).status, 422);
+  const other = fresh();
+  await other.call('login', { login: p.login, password: PASS });
+  const { codes } = (await p.v.call('two-step/on', { code: appCode(secret, -1) })).body;
+  assert.equal(new Set(codes).size, 8);
+  assert.equal((await p.v.call('me')).body.user.two_step, true);
+  assert.equal((await other.call('me')).status, 401, 'other devices must sign in again');
+  assert.equal((await p.v.call('two-step/start', { current: PASS })).status, 409, 'the key cannot be replaced while it is on');
+
+  const v = fresh();
+  const first = await v.call('login', { login: p.login, password: PASS });
+  assert.deepEqual([first.status, first.body.user, first.set], [200, undefined, null], 'the password alone gives nothing');
+  assert.equal((await v.call('me')).status, 401);
+  const { ticket } = first.body;
+  assert.equal((await v.call('login/code', { ticket: 'x', code: appCode(secret) })).status, 401);
+  assert.equal((await v.call('login/code', { ticket, code: appCode(secret, 5) })).status, 422, 'a code from another time');
+  assert.equal((await v.call('login/code', { ticket, code: appCode(secret) })).status, 200);
+  assert.equal((await v.call('me')).status, 200);
+  assert.equal((await v.call('login/code', { ticket, code: codes[0] })).status, 401, 'the ticket is used up');
+
+  const enter = async (code) => { const w = fresh(); const t = (await w.call('login', { login: p.login, password: PASS })).body.ticket; return (await w.call('login/code', { ticket: t, code })).status; };
+  assert.equal(await enter(appCode(secret)), 422, 'the same code does not work twice');
+  assert.equal(await enter(codes[0].toUpperCase()), 200, 'a recovery code works');
+  assert.equal(await enter(codes[0]), 422, 'but only once');
+
+  // Guessing codes is stopped, even with a new ticket each time.
+  const guesses = [];
+  for (let i = 0; i < 9; i++) guesses.push(await enter('000000'));
+  assert.equal(guesses.at(-1), 429);
+
+  const { people } = (await admin.call('admin/people')).body;
+  const id = people.find((x) => x.login === p.login).id;
+  assert.ok(people.find((x) => x.id === id).two_step);
+  assert.equal((await p.v.call(`admin/people/${id}/two-step-off`, {})).status, 403);
+  assert.ok(!JSON.stringify(people).includes(secret));
+  assert.equal((await admin.call(`admin/people/${id}/two-step-off`, {})).status, 200);
+  assert.ok((await fresh().call('login', { login: p.login, password: PASS })).body.user, 'the office can help someone who lost a phone');
+});
+
+test('a person can turn two-step sign-in off, with password and code', async () => {
+  from = '192.0.2.2';
+  const p = await resident({ first_name: 'Off', last_name: 'Again', unit: '81', relation: 'owner' });
+  const { secret } = (await p.v.call('two-step/start', { current: PASS })).body;
+  const { codes } = (await p.v.call('two-step/on', { code: appCode(secret) })).body;
+  assert.equal((await p.v.call('two-step/off', { current: 'nope', code: codes[0] })).status, 422);
+  assert.equal((await p.v.call('two-step/off', { current: PASS, code: '000000' })).status, 422);
+  assert.equal((await p.v.call('two-step/off', { current: PASS, code: codes[0] })).status, 200);
+  assert.ok((await fresh().call('login', { login: p.login, password: PASS })).body.user);
+});
+
 test('guessing is blocked, even with many tries at once', async () => {
+  from = '192.0.2.3';
   const r = await resident({ first_name: 'Guess', last_name: 'Target', unit: '99' });
   const tries = await Promise.all(Array.from({ length: 20 }, () => fresh().call('login', { login: r.login, password: 'wrong password' })));
   assert.ok(tries.filter((t) => t.status === 401).length <= 8, 'at most 8 guesses are checked');

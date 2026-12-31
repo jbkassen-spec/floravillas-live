@@ -15,6 +15,7 @@ require __DIR__ . '/photos.php';
 require __DIR__ . '/overview.php';
 require __DIR__ . '/listings.php';
 require __DIR__ . '/push.php';
+require __DIR__ . '/signin.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -268,10 +269,12 @@ function setSession(string $token, int $expires): void
 
 function startSession(array $user): void
 {
-    $life = $user['role'] === 'resident' ? 7 * 86400 : 12 * 3600;
+    $life = STAY[$user['role']][1];
     $token = bin2hex(random_bytes(32));
     q('DELETE FROM sessions WHERE expires_at < ?', [at()]);
     q('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', [hash('sha256', $token), $user['id'], at($life)]);
+    q('DELETE FROM session_use WHERE token_hash NOT IN (SELECT token_hash FROM sessions)');
+    q('INSERT INTO session_use (token_hash, seen_at) VALUES (?,?)', [hash('sha256', $token), at()]);
     setSession($token, time() + $life);
 }
 
@@ -281,7 +284,23 @@ function currentUser(): ?array
     if (!is_string($token) || $token === '') {
         return null;
     }
-    return q('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1', [hash('sha256', $token), at()])->fetch() ?: null;
+    $mark = hash('sha256', $token);
+    $u = q('SELECT u.*, s.expires_at, v.seen_at FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN session_use v ON v.token_hash = s.token_hash WHERE s.token_hash = ? AND u.active = 1', [$mark])->fetch();
+    if (!$u) {
+        return null;
+    }
+    $u['left'] = sessionLeft($u);
+    if ($u['left'] === 0) {
+        q('DELETE FROM sessions WHERE token_hash = ?', [$mark]);
+        return null;
+    }
+    // A request that the page makes by itself does not count as activity.
+    if (($_GET['quiet'] ?? '') !== '1' && strtotime($u['seen_at'] . ' UTC') < time() - 30) {
+        q('UPDATE session_use SET seen_at = ? WHERE token_hash = ?', [at(), $mark]);
+        $u['seen_at'] = at();
+        $u['left'] = sessionLeft($u);
+    }
+    return $u;
 }
 
 function requireUser(bool $passwordSet = true): array
@@ -408,6 +427,7 @@ function own(array $u): array
         'login' => $u['login'], 'first_name' => $u['first_name'], 'last_name' => $u['last_name'], 'email' => $u['email'], 'phone' => $u['phone'],
         'unit' => $u['unit'], 'relation' => $u['relation'], 'role' => $u['role'],
         'must_change' => (bool) $u['must_change'], 'details_confirmed' => $u['details_confirmed_at'] !== null,
+        'two_step' => hasTwoStep((int) $u['id']),
     ];
 }
 
@@ -419,7 +439,7 @@ $in = [];
 $raw = '';
 $route = "$method $path";
 $id = 0;
-if (preg_match('#^(.*/)(\d{1,9})(/[a-z]+)?$#', $path, $m)) {
+if (preg_match('#^(.*/)(\d{1,9})(/[a-z-]+)?$#', $path, $m)) {
     $id = (int) $m[2];
     $route = "$method {$m[1]}#" . ($m[3] ?? '');
 }
@@ -463,6 +483,7 @@ photoRoutes($route, $id, $in);
 overviewRoutes($route);
 listingRoutes($route, $id, $in);
 pushRoutes($route, $in);
+signInRoutes($route, $id, $in);
 
 switch ($route) {
     case 'POST setup':
@@ -504,9 +525,13 @@ switch ($route) {
             throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
         }
         q('DELETE FROM login_attempts WHERE login = ?', [$login]);
-        q('UPDATE users SET last_login_at = ? WHERE id = ?', [at(), $user['id']]);
-        startSession($user);
-        send(200, ['user' => own($user)]);
+        if (hasTwoStep((int) $user['id'])) {
+            $ticket = bin2hex(random_bytes(32));
+            q('DELETE FROM two_step_waiting WHERE expires_at < ?', [at()]);
+            q('INSERT INTO two_step_waiting (token_hash, user_id, mark, expires_at) VALUES (?,?,?,?)', [hash('sha256', $ticket), $user['id'], hash('sha256', $user['password_hash']), at(300)]);
+            send(200, ['ticket' => $ticket]);
+        }
+        signIn($user);
 
     case 'POST logout':
         q('DELETE FROM sessions WHERE token_hash = ?', [hash('sha256', (string) ($_COOKIE[COOKIE] ?? ''))]);
@@ -514,7 +539,8 @@ switch ($route) {
         send(200, ['ok' => true]);
 
     case 'GET me':
-        send(200, ['user' => own(requireUser(false))]);
+        $user = requireUser(false);
+        send(200, ['user' => own($user), 'left' => $user['left']]);
 
     case 'POST password':
         $user = requireUser(false);
@@ -553,7 +579,7 @@ switch ($route) {
     case 'GET admin/people':
         $viewer = requireRole('admin', 'shareholder');
         send(200, [
-            'people' => array_map(fn ($p) => hideContacts($p, $viewer), q('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS UNSIGNED), unit, first_name')->fetchAll()),
+            'people' => array_map(fn ($p) => hideContacts($p, $viewer), q('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at, (SELECT COUNT(*) FROM two_step t WHERE t.user_id = users.id AND t.on_at IS NOT NULL) AS two_step FROM users ORDER BY unit IS NULL, CAST(unit AS UNSIGNED), unit, first_name')->fetchAll()),
             'corrections' => $viewer['role'] !== 'admin' ? [] : q('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')->fetchAll(),
         ]);
 

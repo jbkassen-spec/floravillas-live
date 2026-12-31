@@ -31,12 +31,12 @@ export const start = async (port = 8123) => {
 };
 
 /** A browser-like visitor that keeps its own cookie. */
-export const visitor = (base) => {
+export const visitor = (base, from = '') => {
   let cookie = '';
   const call = async (path, body, { headers = {}, method } = {}) => {
     const res = await fetch(`${base}api/${path}`, {
       method: method || (body === undefined ? 'GET' : 'POST'),
-      headers: { ...(cookie && { cookie }), ...(body !== undefined && { 'Content-Type': 'application/json', 'X-FloraVillas': '1' }), ...headers },
+      headers: { ...(from && { 'CF-Connecting-IP': from }), ...(cookie && { cookie }), ...(body !== undefined && { 'Content-Type': 'application/json', 'X-FloraVillas': '1' }), ...headers },
       body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body),
     });
     const set = res.headers.get('set-cookie');

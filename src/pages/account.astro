@@ -88,6 +88,40 @@ import Page from '../layouts/Page.astro';
           <p class="message" role="status"></p>
         </form>
       </details>
+      <section class="two-step" id="two-step" data-in="more" aria-labelledby="two-step-title">
+        <h3 id="two-step-title">Two-step sign-in</h3>
+        <p><span id="two-step-now"></span> With it on, someone who steals your password still cannot sign in. You need a free authenticator app, such as Google Authenticator or Microsoft Authenticator.</p>
+        <button class="button quiet" type="button" id="two-step-open" aria-expanded="false">Turn on</button>
+        <form id="two-step-start" class="form narrow" novalidate hidden>
+          <label for="ts-pass">Your password</label>
+          <input id="ts-pass" name="current" type="password" autocomplete="current-password" required />
+          <button class="button" type="submit">Next</button>
+          <p class="message" role="status"></p>
+        </form>
+        <form id="two-step-on" class="form narrow" novalidate hidden>
+          <p>1. Scan this with the authenticator app. On this same phone, <a id="ts-link" href="account.html">open it in the app</a> or type in the key.</p>
+          <div id="ts-qr" class="qr"></div>
+          <p>Key: <code id="ts-key"></code></p>
+          <label for="ts-code">2. Type the 6-digit code that the app shows</label>
+          <input id="ts-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
+          <button class="button" type="submit">Turn on</button>
+          <p class="message" role="status"></p>
+        </form>
+        <form id="two-step-off" class="form narrow" novalidate hidden>
+          <label for="to-pass">Your password</label>
+          <input id="to-pass" name="current" type="password" autocomplete="current-password" required />
+          <label for="to-code">Code from the app, or a recovery code</label>
+          <input id="to-code" name="code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="20" required />
+          <button class="button" type="submit">Turn off</button>
+          <p class="message" role="status"></p>
+        </form>
+        <div id="ts-codes" class="panel" tabindex="-1" hidden>
+          <h3>Save these recovery codes now</h3>
+          <p>Each one works once, if you lose your phone. We cannot show them again. Keep them on paper or in a password manager.</p>
+          <ul></ul>
+          <button class="button" type="button" id="ts-done">I saved them</button>
+        </div>
+      </section>
       <p class="note" data-in="more"><a class="not-app" href="app.html">Put Flora Villas on your phone</a><span class="app-only"><a href="privacy.html">Privacy policy</a> <a href="terms.html">Terms of use</a></span></p>
     </div>
   </section>
