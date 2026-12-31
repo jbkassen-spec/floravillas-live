@@ -86,6 +86,7 @@ function moveRoutes(string $route, int $id, array $in): void
             $new = (int) db()->lastInsertId();
             audit((int) $u['id'], 'move_sent', (int) $u['id'], "move $new, $kind on $day");
             commit();
+            notify(adminIds(), 'A move is waiting', "Unit {$u['unit']}, on $day.", 'admin-moves.html');
             send(200, ['id' => $new]);
 
         case 'POST moves/#/cancel':
@@ -117,6 +118,7 @@ function moveRoutes(string $route, int $id, array $in): void
                 throw new Fail(409, 'This move was already declined or cancelled.');
             }
             audit((int) $admin['id'], $approve ? 'move_approved' : 'move_declined', (int) $m['user_id'], "move $id");
+            notify([$m['user_id']], $approve ? 'Your move is approved' : 'Your move was declined', $note ?? "The move on {$m['move_on']}.", 'moving.html');
             send(200, ['ok' => true]);
     }
 }

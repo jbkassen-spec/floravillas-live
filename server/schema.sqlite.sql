@@ -177,9 +177,51 @@ CREATE TABLE IF NOT EXISTS listing_photos (
   FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
 );
 
+-- How many changes each person or connection sent in a minute.
+CREATE TABLE IF NOT EXISTS rate (
+  who TEXT NOT NULL,
+  minute INTEGER NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (who, minute)
+);
+
+-- Notices to people. "page" is where a tap on the notice goes.
+CREATE TABLE IF NOT EXISTS notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  page TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  seen_at TEXT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Phones that want a tap when there is a new notice. "mark" is a fingerprint of the address.
+CREATE TABLE IF NOT EXISTS push_phones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  mark TEXT NOT NULL UNIQUE,
+  address TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- What the office sent to many people at once.
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  sent INTEGER NOT NULL,
+  created_by INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS users_unit ON users (unit);
 CREATE INDEX IF NOT EXISTS login_attempts_login_at ON login_attempts (login, at);
 CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);
 CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at);
 CREATE INDEX IF NOT EXISTS bills_period ON bills (period);
 CREATE INDEX IF NOT EXISTS moves_move_on ON moves (move_on);
+CREATE INDEX IF NOT EXISTS notices_user ON notices (user_id);

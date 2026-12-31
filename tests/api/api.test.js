@@ -1,5 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createPublicKey, verify } from 'node:crypto';
 import { KEY, visitor } from './server.js';
 
 // FV_TARGET=worker tests the Cloudflare version. Without it, the PHP version is tested.
@@ -425,6 +427,97 @@ test('an agency lists any unit, sees only its own listings, and nothing about re
   assert.deepEqual((await fresh().call('listings')).body.listings, [], 'switching off the login takes its listings off the website');
   const own = (await admin.call('listings', { ...flat, unit: '45' })).body.id;
   assert.equal((await fresh().call('listings')).body.listings[0].id, own, 'an admin needs no approval');
+});
+
+test('a new bill leaves a notice and taps the phone, without any text in the tap', async () => {
+  const taps = [];
+  let gone = false;
+  const phones = createServer((req, res) => { let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => { taps.push({ url: req.url, auth: req.headers.authorization, ttl: req.headers.ttl, body }); res.writeHead(gone ? 410 : 201).end(); }); });
+  await new Promise((r) => phones.listen(0, '127.0.0.1', r));
+  const address = `http://127.0.0.1:${phones.address().port}/phone-one`;
+  const until = async (n) => { for (let i = 0; i < 50 && taps.length < n; i++) await new Promise((r) => setTimeout(r, 100)); };
+  try {
+    const nia = await resident({ first_name: 'Nia', last_name: 'Notice', unit: '77', relation: 'owner' });
+    assert.equal((await fresh().call('push/key')).status, 401);
+    const { key } = (await nia.v.call('push/key')).body;
+    assert.match(key, /^[\w-]{87}$/);
+    assert.equal((await admin.call('push/key')).body.key, key, 'one key for the site');
+    // Addresses that are not a browser's push service would let someone aim this server at other machines.
+    for (const bad of ['http://169.254.169.254/latest', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com@evil.example/x', 'https://evil.example/fcm.googleapis.com/', 'https://localhost/x', 'file:///etc/passwd', 'https://fcm.googleapis.com/a b', '', 7]) {
+      assert.equal((await nia.v.call('push/subscribe', { address: bad })).status, 422, String(bad));
+    }
+    assert.equal((await nia.v.call('push/subscribe', { address })).status, 200);
+    assert.equal((await admin.call('admin/bills', { title: 'Levy', period: '2027-02', due_on: '2027-03-07', rows: [{ who: '77', amount: '1603' }] })).status, 200);
+    await until(1);
+    assert.deepEqual([taps[0].url, taps[0].body, taps[0].ttl], ['/phone-one', '', '86400']);
+    const [, token, sent] = taps[0].auth.match(/^vapid t=([^,]+), k=(.+)$/);
+    assert.equal(sent, key);
+    const [head, claim, signature] = token.split('.');
+    const raw = Buffer.from(key, 'base64url');
+    const pub = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } });
+    assert.ok(verify('sha256', Buffer.from(`${head}.${claim}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), 'the signature is right');
+    const said = JSON.parse(Buffer.from(claim, 'base64url'));
+    assert.deepEqual([said.aud, said.exp > now(), said.exp < now() + 86400], [new URL(address).origin, true, true]);
+
+    const { notices } = (await nia.v.call('notices')).body;
+    assert.deepEqual([notices[0].title, notices[0].body, notices[0].seen], ['A new bill is ready', 'Levy for February 2027.', false]);
+    assert.ok(!(await anna.v.call('notices')).body.notices.some((n) => /February 2027/.test(n.body)), 'nobody else gets it');
+    await nia.v.call('notices/seen', {});
+    assert.ok((await nia.v.call('notices')).body.notices[0].seen);
+
+    gone = true; // the app was removed from the phone
+    assert.deepEqual((await admin.call('admin/messages', { to: 'unit', unit: '77', title: 'Water off', body: 'Tomorrow from 9am.' })).body, { sent: 1 });
+    await until(2);
+    await new Promise((r) => setTimeout(r, 400));
+    await admin.call('admin/messages', { to: 'unit', unit: '77', title: 'Water on', body: 'Thank you.' });
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(taps.length, 2, 'a phone that is gone is not tapped again');
+  } finally { phones.close(); }
+});
+
+test('only an admin can message people, and the same message goes out once', async () => {
+  const message = { to: 'owners', title: 'Meeting', body: 'On Saturday at 10am, at the lapa.' };
+  for (const v of [anna.v, fresh()]) assert.ok([401, 403].includes((await v.call('admin/messages', message)).status));
+  assert.equal((await admin.call('admin/messages', { ...message, to: 'the world' })).status, 422);
+  assert.equal((await admin.call('admin/messages', { ...message, to: 'unit', unit: '999' })).status, 422);
+  const both = await Promise.all([1, 2, 3].map(() => admin.call('admin/messages', message)));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409, 409], 'tapping three times sends it once');
+  assert.equal((await admin.call('admin/messages')).body.messages[0].audience, 'owners');
+  assert.ok((await anna.v.call('notices')).body.notices.some((n) => n.title === 'Meeting'));
+});
+
+test('attack texts are only text, and doors that should be shut are shut', async () => {
+  const nasty = ["' OR '1'='1", "'; DROP TABLE users; --", '" OR 1=1 --', '<script>alert(1)</script>', '../../etc/passwd', '%00', '{{7*7}}'];
+  for (const text of nasty) {
+    assert.equal((await fresh().call('login', { login: text, password: text })).status, 401, text);
+    assert.equal((await anna.v.call('details', { correct: false, note: text })).status === 500, false, text);
+    assert.equal((await admin.call(`admin/portfolio?unit=${encodeURIComponent(text)}`)).status, 422, text);
+    assert.ok([200, 422].includes((await admin.call(`admin/bills?period=${encodeURIComponent(text)}`)).status), text);
+  }
+  assert.ok((await admin.call('admin/people')).body.people.length > 5, 'the tables are still there');
+  for (const body of [{ login: { $ne: null }, password: 'x' }, { login: ['a'], password: 'x' }, { login: 'a'.repeat(5000), password: 'x' }]) assert.ok([401, 422].includes((await fresh().call('login', body)).status));
+  // Another website cannot act for a signed-in person: it cannot send our header.
+  assert.equal((await admin.call('admin/messages', { to: 'everyone', title: 'x', body: 'x' }, { headers: { 'X-FloraVillas': '0' } })).status, 403);
+  for (const method of ['PUT', 'DELETE', 'PATCH']) assert.equal((await admin.call('me', {}, { method })).status, 405, method);
+  // Nobody can give themselves more access, whatever the page sends.
+  await anna.v.call('details', { correct: true, role: 'admin' });
+  await anna.v.call('password', { current: PASS, password: 'another good password', role: 'admin' });
+  assert.equal((await anna.v.call('me')).body.user.role, 'resident');
+  const everything = JSON.stringify((await admin.call('admin/people')).body);
+  for (const secret of ['password_hash', '$2y$', 'token_hash', 'setup']) assert.ok(!everything.includes(secret), secret);
+});
+
+test('tapping quickly saves once, and a flood is stopped', async () => {
+  const bill = { title: 'Water', period: '2027-02', due_on: '2027-03-07', rows: [{ who: '77', amount: '99' }] };
+  const taps = await Promise.all([1, 2, 3, 4].map(() => admin.call('admin/bills', bill)));
+  assert.equal(taps.filter((r) => r.status === 200).length, 1);
+  assert.equal((await admin.call('admin/bills?period=2027-02')).body.bills.filter((b) => b.title === 'Water').length, 1);
+  const flo = await resident({ first_name: 'Flo', last_name: 'Flood', unit: '78', relation: 'owner' });
+  const flood = [];
+  for (let i = 0; i < 10; i++) flood.push(...await Promise.all(Array.from({ length: 20 }, () => flo.v.call('notices/seen', {}))));
+  assert.ok(flood.some((r) => r.status === 429), 'the flood is stopped');
+  assert.ok(flood.every((r) => [200, 429].includes(r.status)), 'without errors');
+  assert.equal((await admin.call('notices/seen', {})).status, 200, 'others carry on');
 });
 
 test('guessing is blocked, even with many tries at once', async () => {

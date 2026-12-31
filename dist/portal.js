@@ -1,27 +1,49 @@
 {
   // Accounts: sign-in, account, admin and setup pages. Everything from the server is shown as text, never as HTML.
   const $ = (id) => document.getElementById(id);
+  const inApp = document.documentElement.classList.contains('in-app');
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children.filter((c) => c !== null && c !== undefined && c !== ''));
     return node;
   };
 
-  const api = async (path, body) => {
+  // While something is being saved, taps on buttons and links wait, so that nothing is sent twice or cut off halfway.
+  let saving = 0;
+  const bar = el('p', { className: 'saving', hidden: true, textContent: 'Saving. Please wait.' });
+  bar.setAttribute('role', 'status');
+  document.body.append(bar);
+  let late;
+  const hold = async (work) => {
+    saving++;
+    clearTimeout(late);
+    late = setTimeout(() => { bar.hidden = false; }, 400); // quick saves do not flash
+    try { return await work(); } finally {
+      if (!--saving) { clearTimeout(late); bar.hidden = true; }
+    }
+  };
+  document.addEventListener('click', (e) => {
+    if (saving && e.target.closest('a, button, label.pick, label.shutter')) { e.preventDefault(); e.stopImmediatePropagation(); bar.hidden = false; }
+  }, true);
+  addEventListener('beforeunload', (e) => { if (saving) e.preventDefault(); });
+
+  const send = async (path, body) => {
     let res, data;
     try {
-      res = await fetch(`api/${path}`, body === undefined ? {} : {
+      res = await fetch(`api/${path}`, body === undefined ? { signal: AbortSignal.timeout(30000) } : {
         method: 'POST',
         headers: { 'Content-Type': body instanceof Blob ? 'application/pdf' : 'application/json', 'X-FloraVillas': '1' },
         body: body instanceof Blob ? body : JSON.stringify(body),
+        signal: AbortSignal.timeout(120000),
       });
       data = await res.json();
     } catch {
-      throw Object.assign(new Error('We could not reach the server. Check your connection and try again.'), { status: 0 });
+      throw Object.assign(new Error(body === undefined ? 'We could not reach the server. Check your connection and try again.' : 'We could not reach the server. Reload the page to see whether it was saved before you try again.'), { status: 0 });
     }
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status, lines: data.lines });
     return data;
   };
+  const api = (path, body) => (body === undefined ? send(path) : hold(() => send(path, body)));
 
   /** Runs a form's action once at a time and shows the result under it. */
   const onSubmit = (form, action) => form?.addEventListener('submit', async (e) => {
@@ -37,7 +59,7 @@
     }
     button.disabled = true;
     try {
-      await action(Object.fromEntries(new FormData(form)), message);
+      await hold(() => action(Object.fromEntries(new FormData(form)), message));
     } catch (err) {
       if (!message) return;
       message.textContent = err.message;
@@ -48,8 +70,6 @@
   });
 
   /** Where each kind of login starts. */
-  /** The app on a phone is for residents. Office work stays in the browser. */
-  const inApp = document.documentElement.classList.contains('in-app');
   if (inApp) for (const name of ['gesturestart', 'gesturechange']) document.addEventListener(name, (e) => e.preventDefault(), { passive: false }); // iPhones ignore the zoom setting
   // An iPhone shows nothing in an empty date box.
   for (const box of document.querySelectorAll('input[type=date]')) {
@@ -64,8 +84,31 @@
   staff?.catch(() => {}); // each page reports the problem itself
   const same = (f) => { if (f.password !== f.again) throw new Error('The two new passwords are not the same.'); };
   const toSignIn = () => location.replace('sign-in.html');
+
+  /** The app on a phone is for residents. Office work stays in the browser. */
+  // ---------- notifications on this device ----------
+  const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !/FloraVillasApp/.test(navigator.userAgent);
+  const subscription = async () => (canPush ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() ?? null : null);
+  const pushOn = async () => {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications are blocked. Allow them for Flora Villas in the settings of this device.');
+    const { key } = await api('push/key');
+    await navigator.serviceWorker.register('sw.js');
+    const ready = await navigator.serviceWorker.ready;
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const sub = await ready.pushManager.getSubscription() || await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+    await api('push/subscribe', { address: sub.endpoint });
+  };
+  /** Stops notifications here, so that the next person to use this device does not get them. */
+  const quiet = async () => {
+    try {
+      const sub = await subscription();
+      if (!sub) return;
+      await api('push/unsubscribe', { address: sub.endpoint });
+      await sub.unsubscribe();
+    } catch { /* signing out matters more */ }
+  };
   for (const b of document.querySelectorAll('[data-sign-out]')) b.addEventListener('click', async () => {
-    try { await api('logout', {}); toSignIn(); } catch (err) { b.textContent = 'Try again'; }
+    try { await quiet(); await api('logout', {}); toSignIn(); } catch (err) { b.textContent = 'Try again'; }
   });
 
   const rand = (cents) => {
@@ -128,6 +171,8 @@
     const [href, label] = homes[user.role] || [];
     $('to-admin').hidden = !href;
     if (href) Object.assign($('to-admin').firstElementChild, { href, textContent: label });
+    showPush(user);
+    showNotices();
     Promise.all([
       api('bills').then(showBills).catch((err) => { $('owe').textContent = err.message; }),
       api('meters').then((data) => { showMeters(data); showUsage(data); }).catch((err) => { $('meters').textContent = err.message; }),
@@ -138,6 +183,36 @@
       ['Email', user.email || 'None on record'], ['Phone', user.phone || 'None on record'], ['Login name', user.login],
     ];
     $('details').replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+  };
+  const showNotices = async () => {
+    const { notices } = await api('notices').catch(() => ({ notices: [] }));
+    const recent = notices.filter((n, i) => !n.seen || (i < 3 && Date.now() - new Date(`${n.at.replace(' ', 'T')}Z`) < 14 * 864e5)).slice(0, 5);
+    $('notices').hidden = !recent.length;
+    $('notices').querySelector('ul').replaceChildren(...recent.map((n) => el('li', { className: n.seen ? '' : 'new' }, el('a', { href: /^[a-z-]+\.html(#[a-z-]+)?$/.test(n.page) ? n.page : 'account.html' },
+      el('h3', { textContent: n.title }), el('p', { textContent: n.body }), el('p', { className: 'muted note', textContent: longDate(n.at.slice(0, 10)) })))));
+    if (notices.some((n) => !n.seen)) send('notices/seen', {}).catch(() => {});
+  };
+  const showPush = async (user) => {
+    const say = (text) => { $('push-now').textContent = text; };
+    const phoneOnly = /iPhone|iPad/.test(navigator.userAgent) && !inApp;
+    let on = canPush && Notification.permission === 'granted' && await subscription();
+    const later = () => { try { return localStorage.getItem('fv-push-later'); } catch { return '1'; } };
+    const paint = () => {
+      say(on ? 'On' : !canPush ? (phoneOnly ? 'Add the app to your home screen first' : 'Not possible here') : Notification.permission === 'denied' ? 'Blocked in the settings of this device' : 'Off');
+      $('push').disabled = !canPush;
+      $('push-ask').hidden = Boolean(on) || !canPush || Notification.permission === 'denied' || Boolean(later());
+    };
+    const change = async () => {
+      try {
+        if (on) { await quiet(); on = null; } else { await pushOn(); on = await subscription(); }
+        paint();
+      } catch (err) { paint(); say(err.message); $('push-ask').querySelector('p').textContent = err.message; }
+    };
+    $('push').onclick = change;
+    $('push-yes').onclick = change;
+    $('push-no').onclick = () => { try { localStorage.setItem('fv-push-later', '1'); } catch { /* storage blocked */ } $('push-ask').hidden = true; };
+    paint();
+    if (on) send('push/subscribe', { address: on.endpoint }).catch(() => {}); // this device now belongs to this person
   };
   const showBills = ({ bills }) => {
     const open = bills.filter((b) => !b.paid).sort((a, b) => a.due_on.localeCompare(b.due_on));
@@ -633,6 +708,27 @@
       fill('live', listings.filter(on), 'No listings are on the website.');
       fill('past', listings.filter((l) => l.status !== 'waiting' && !on(l)), 'Nothing here yet.');
     };
+    staff.then(() => load()).catch(adminOnly);
+  }
+
+  // ---------- admin: messages ----------
+  if ($('admin-messages')) {
+    const load = async () => {
+      const { messages } = await api('admin/messages');
+      $('sent').replaceChildren(...(messages.length ? messages.map((m) => el('li', {}, el('div', {}, el('h3', { textContent: m.title }), el('p', { textContent: m.body })),
+        el('div', {}, el('p', { textContent: `To ${m.audience}, ${m.sent} ${m.sent === 1 ? 'person' : 'people'}` }), el('p', { className: 'muted', textContent: longDate(m.created_at.slice(0, 10)) })))) : [el('li', { textContent: 'Nothing sent yet.' })]));
+      $('loading').hidden = true;
+      $('page').hidden = false;
+    };
+    $('g-to').addEventListener('change', () => { $('g-unit-box').hidden = $('g-to').value !== 'unit'; $('g-unit').required = $('g-to').value === 'unit'; });
+    onSubmit($('message'), async (f) => {
+      const { sent } = await api('admin/messages', f);
+      $('message').reset();
+      $('g-unit-box').hidden = true;
+      $('g-unit').required = false;
+      $('page-message').textContent = `Sent to ${sent} ${sent === 1 ? 'person' : 'people'}.`;
+      await load();
+    });
     staff.then(() => load()).catch(adminOnly);
   }
 

@@ -14,6 +14,7 @@ require __DIR__ . '/moves.php';
 require __DIR__ . '/photos.php';
 require __DIR__ . '/overview.php';
 require __DIR__ . '/listings.php';
+require __DIR__ . '/push.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -315,6 +316,27 @@ function countTry(string $login): void
     }
 }
 
+/** At most this many changes a minute for one person, or for one connection when nobody is signed in. */
+function limitRate(): void
+{
+    $u = currentUser();
+    $who = $u ? "u{$u['id']}" : 'ip' . ($_SERVER['REMOTE_ADDR'] ?? '');
+    $most = !$u ? 60 : ($u['role'] === 'admin' ? 400 : 90); // an admin uploads a PDF for each unit
+    $minute = intdiv(time(), 60);
+    q('DELETE FROM rate WHERE minute < ?', [$minute - 2]);
+    if (!q('UPDATE rate SET n = n + 1 WHERE who = ? AND minute = ?', [$who, $minute])->rowCount()) {
+        try {
+            q('INSERT INTO rate (who, minute, n) VALUES (?,?,1)', [$who, $minute]);
+        } catch (PDOException) {
+            q('UPDATE rate SET n = n + 1 WHERE who = ? AND minute = ?', [$who, $minute]); // two at the same moment
+        }
+    }
+    if ((int) q('SELECT n FROM rate WHERE who = ? AND minute = ?', [$who, $minute])->fetchColumn() > $most) {
+        header('Retry-After: 60');
+        throw new Fail(429, 'That is a lot at once. Please wait a minute and try again.');
+    }
+}
+
 // ---------- people ----------
 
 function tempPassword(): string
@@ -412,6 +434,7 @@ if ($method === 'POST') {
     if (($_SERVER['HTTP_X_FLORAVILLAS'] ?? '') !== '1') {
         throw new Fail(403, 'This request is not allowed.');
     }
+    limitRate();
     $upload = $route === 'POST admin/bills/#/file';
     $photo = $route === 'POST admin/meter-photo';
     $picture = $route === 'POST listings/#/photo';
@@ -439,6 +462,7 @@ moveRoutes($route, $id, $in);
 photoRoutes($route, $id, $in);
 overviewRoutes($route);
 listingRoutes($route, $id, $in);
+pushRoutes($route, $in);
 
 switch ($route) {
     case 'POST setup':
@@ -522,6 +546,7 @@ switch ($route) {
                 throw new Fail(429, 'You already have open requests. The office will get to them.');
             }
             q('INSERT INTO corrections (user_id, note, created_at) VALUES (?,?,?)', [$user['id'], $note, at()]);
+            notify(adminIds(), 'Details to fix', "{$user['first_name']} {$user['last_name']} says that something is wrong.", 'admin.html');
         }
         send(200, ['ok' => true]);
 
@@ -582,6 +607,7 @@ switch ($route) {
         $temp = tempPassword();
         q('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', [hashOf($temp), at(TEMP_DAYS * 86400), $id]);
         q('DELETE FROM sessions WHERE user_id = ?', [$id]);
+        q('DELETE FROM push_phones WHERE user_id = ?', [$id]);
         q('DELETE FROM login_attempts WHERE login IN (?, ?)', [$u['login'], $u['email'] ?? $u['login']]);
         audit((int) $admin['id'], 'password_reset', $id);
         send(200, ['slips' => [['name' => $u['first_name'] . ' ' . $u['last_name'], 'unit' => $u['unit'], 'login' => $u['login'], 'password' => $temp, 'days' => TEMP_DAYS]]]);
@@ -595,6 +621,7 @@ switch ($route) {
         }
         q('UPDATE users SET active = ? WHERE id = ?', [(int) $active, $id]);
         q('DELETE FROM sessions WHERE user_id = ?', [$id]);
+        q('DELETE FROM push_phones WHERE user_id = ?', [$id]);
         audit((int) $admin['id'], $active ? 'login_on' : 'login_off', $id);
         send(200, ['ok' => true]);
 
