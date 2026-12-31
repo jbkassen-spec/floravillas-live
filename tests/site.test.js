@@ -182,3 +182,11 @@ test('residents can install the app, and the public pages do not offer it', () =
   for (const icon of app.icons) assert.ok(existsSync(new URL(icon.src, dist)), icon.src);
   for (const page of pages) assert.equal(read(page).includes('rel="manifest"'), ['account.html', 'moving.html', 'listings.html', 'sign-in.html', 'app.html'].includes(page), page);
 });
+
+test('the dock has the same five places on every resident page, and only the app locks zoom', () => {
+  for (const page of ['account.html', 'moving.html', 'listings.html']) {
+    const dock = read(page).match(/<nav class="tabs".*?<\/nav>/s)[0];
+    assert.deepEqual([...dock.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['account.html', 'account.html#bills-title', 'account.html#meters-title', 'moving.html', 'account.html#more'], page);
+  }
+  for (const page of pages) assert.ok(!/name="viewport" content="[^"]*(user-scalable|maximum-scale)/.test(read(page)), page);
+});
