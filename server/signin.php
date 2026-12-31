@@ -84,6 +84,27 @@ function twoStepOff(int $user): void
     }
 }
 
+/**
+ * The way back in when nobody can help: the owner of the hosting account puts a file named reset-two-step.txt
+ * in the private folder, with only the login name in it. It works once, and the password is still needed.
+ */
+function resetFromHosting(array $u): bool
+{
+    $file = dirname(__DIR__) . '/floravillas-private/reset-two-step.txt';
+    if (!is_file($file) || filesize($file) > 1000) {
+        return false;
+    }
+    $name = mb_strtolower(trim((string) file_get_contents($file), " \t\r\n\0\u{FEFF}"));
+    if ($name !== mb_strtolower($u['login']) || !@unlink($file)) { // a file that cannot be deleted would work for ever
+        return false;
+    }
+    twoStepOff((int) $u['id']);
+    q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);
+    audit(null, 'two_step_reset', (int) $u['id'], 'with a file in the hosting account');
+    notify(array_merge([$u['id']], adminIds()), 'Two-step sign-in was reset', "It was reset for {$u['login']}, with a file in the hosting account. If you did not expect this, change the hosting password.", 'account.html#more');
+    return true;
+}
+
 function checkCurrent(array $u, mixed $password): void
 {
     countTry($u['login']);

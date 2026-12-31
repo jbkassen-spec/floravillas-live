@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHmac, createPublicKey, verify } from 'node:crypto';
 import { KEY, visitor } from './server.js';
@@ -619,6 +620,26 @@ test('a person can turn two-step sign-in off, with password and code', async () 
   assert.equal((await p.v.call('two-step/off', { current: PASS, code: '000000' })).status, 422);
   assert.equal((await p.v.call('two-step/off', { current: PASS, code: codes[0] })).status, 200);
   assert.ok((await fresh().call('login', { login: p.login, password: PASS })).body.user);
+});
+
+test('the hosting owner can reset two-step sign-in with a file, once, and only with the password', { skip: process.env.FV_TARGET === 'worker' && 'the test site has no files' }, async () => {
+  from = '192.0.2.8';
+  const file = `${server.folder}/reset-two-step.txt`;
+  const p = await resident({ first_name: 'Locked', last_name: 'Out', role: 'admin' });
+  await second(p.v);
+  const enter = async (password = PASS) => (await fresh().call('login', { login: p.login, password })).body;
+  assert.ok((await enter()).ticket);
+  writeFileSync(file, 'someone-else');
+  assert.ok((await enter()).ticket, 'the file is for another login');
+  writeFileSync(file, `${p.login.toUpperCase()}\r\n`);
+  assert.match((await enter('wrong password')).error, /not right/);
+  assert.ok(existsSync(file), 'a wrong password does not use it up');
+  const { user } = await enter();
+  assert.equal(user.needs_two_step, true, 'an admin must set it up again');
+  assert.ok(!existsSync(file), 'the file is gone');
+  await second(p.v = await (async () => { const v = fresh(); await v.call('login', { login: p.login, password: PASS }); return v; })());
+  assert.ok((await enter()).ticket, 'and it does not work twice');
+  assert.ok((await admin.call('admin/log')).body.log.some((r) => r.action === 'two_step_reset' && r.about === 'Locked Out'));
 });
 
 test('the activity log shows sign-ins, failures and who looked at what', async () => {

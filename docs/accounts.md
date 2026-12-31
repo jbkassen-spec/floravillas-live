@@ -138,6 +138,8 @@ The times are in `STAY`, in `server/signin.php` and `worker/index.js`. Change bo
 
 Two-step sign-in is optional for most people. An admin must turn it on before anything else opens. It uses any authenticator app and needs no outside account. A person who loses their phone uses a recovery code. If those are lost too, an admin taps **Lost phone** on the Residents page, after making sure who is asking. An admin cannot do that for their own login, so keep two admins.
 
+If the only admin is locked out: in cPanel, open File Manager, go to `floravillas-private`, and make a file named `reset-two-step.txt` with only the login name in it. Then sign in with the password. The file works once and deletes itself, all admins get a notice, and the admin sets up two-step sign-in again. So protect the hosting account with its own two-step sign-in.
+
 ## Notifications
 
 A notice is saved for a new bill, an answer about a move or a listing, and a message from the office. Admins get one for a new move, listing or correction. People who turned notifications on also get a tap on their phone. The tap carries no text: the phone fetches it from our server. The key for the taps is made by the server, in `floravillas-private/push-key.pem`. If it is lost, everyone must turn notifications off and on again.

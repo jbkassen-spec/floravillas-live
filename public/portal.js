@@ -823,7 +823,7 @@
     const words = {
       signed_in: 'signed in', signed_out: 'signed out', sign_in_failed: 'Wrong password', sign_in_blocked: 'Too many wrong tries, blocked for a while', code_failed: 'Wrong sign-in code', viewed: 'looked at',
       login_created: 'made a login', details_changed: 'changed details', password_reset: 'gave a new password', password_changed: 'changed the password', login_on: 'switched a login on', login_off: 'switched a login off',
-      two_step_on: 'turned on two-step sign-in', two_step_off: 'turned off two-step sign-in', bill_sent: 'sent a bill', bill_file: 'added a PDF', bill_paid: 'marked a bill as paid', bill_unpaid: 'marked a bill as unpaid', bill_withdrawn: 'withdrew a bill',
+      two_step_reset: 'Two-step sign-in reset from the hosting account', two_step_on: 'turned on two-step sign-in', two_step_off: 'turned off two-step sign-in', bill_sent: 'sent a bill', bill_file: 'added a PDF', bill_paid: 'marked a bill as paid', bill_unpaid: 'marked a bill as unpaid', bill_withdrawn: 'withdrew a bill',
       message_sent: 'sent a message', report_downloaded: 'downloaded the meter report', first_admin: 'First admin made',
     };
     const failed = ['sign_in_failed', 'sign_in_blocked', 'code_failed'];

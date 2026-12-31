@@ -557,7 +557,7 @@ switch ($route) {
             throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
         }
         q('DELETE FROM login_attempts WHERE login = ?', [$login]);
-        if (hasTwoStep((int) $user['id'])) {
+        if (hasTwoStep((int) $user['id']) && !resetFromHosting($user)) {
             $ticket = bin2hex(random_bytes(32));
             q('DELETE FROM two_step_waiting WHERE expires_at < ?', [at()]);
             q('INSERT INTO two_step_waiting (token_hash, user_id, mark, expires_at) VALUES (?,?,?,?)', [hash('sha256', $ticket), $user['id'], hash('sha256', $user['password_hash']), at(300)]);
