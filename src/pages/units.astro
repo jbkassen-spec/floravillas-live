@@ -8,10 +8,10 @@ import { site } from '../data/site.js';
 const all = inOrder(units);
 const ld = (url) => [{ '@type': 'ItemList', name: 'Apartments for sale at Flora Villas', itemListElement: all.map((u, i) => ({ '@type': 'ListItem', position: i + 1, name: u.name, url: url(`${u.slug}.html`) })) }];
 ---
-<Page cover="b16" title="2-bedroom apartments for sale in Florida, Roodepoort | Flora Villas" {ld} crumbs={[['Units for sale', 'units.html']]} description="See every apartment advertised for sale at Flora Villas in Florida, Roodepoort, with prices, levies, sizes, photos and the agency to call. Checked in December 2026.">
+<Page cover="b16" title="2-bedroom apartments for sale in Florida, Roodepoort | Flora Villas" {ld} crumbs={[['Units for sale', 'units.html']]} description="Two-bedroom flats and apartments for sale at Flora Villas in Florida, Roodepoort: prices, levies, sizes, photos and the agency to call. Checked in December 2026.">
   <section class="wrap block first sheet">
-    <h1>Apartments for sale at Flora Villas, Florida, Roodepoort</h1>
-    <p class="lead">Every unit has two bedrooms and one bathroom. Open one for photos, monthly costs and the selling agency.</p>
+    <h1>Two-bedroom apartments for sale in Florida, Roodepoort</h1>
+    <p class="lead">Every flat at Flora Villas has two bedrooms and one bathroom, in a secure complex with a pool and garden, 600 m from Florida Lake. Open one for photos, monthly costs and the selling agency.</p>
     <ul class="units" data-listings="sale" hidden></ul>
     <ul class="units">{all.map((unit) => <UnitRow {unit} />)}</ul>
     <p class="muted note">Prices and levies are as advertised, checked on {site.pricesChecked}. Confirm them with the agency before you make an offer.</p>

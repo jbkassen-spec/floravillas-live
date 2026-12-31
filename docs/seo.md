@@ -38,3 +38,7 @@ Bing Webmaster Tools can import all of this from Search Console.
 - When a guide or the home page changes, change its date in `updated`. The sitemap shows these dates, so only change one when the facts changed.
 - Transfer duty is on the home page and in the buying guide. Check it against SARS after each Budget.
 - Google stopped showing FAQ results in May 2026, so the questions on the home page carry no FAQ markup on purpose.
+
+## Telling Bing about changes
+
+The GitHub action **Tell search engines** runs every Tuesday and sends Bing the pages whose date changed in the last week. To send them sooner, deploy the site, then open Actions, Tell search engines, Run workflow.

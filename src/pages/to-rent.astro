@@ -7,14 +7,17 @@ import RentRow from '../components/RentRow.astro';
 import rentals from '../data/rentals.json';
 const trail = [['To rent', 'to-rent.html']];
 ---
-<Page cover="b17" crumbs={trail} title="Apartments to rent at Flora Villas, Florida, Roodepoort" description="Apartments to rent at Flora Villas, a secure garden complex near Florida Lake, Roodepoort, what to ask before you sign, and how owners can list one here.">
+<Page cover="b17" crumbs={trail} title="2-bedroom flats to rent in Florida, Roodepoort | Flora Villas" description="Two-bedroom flats and apartments to rent at Flora Villas, a secure garden complex with a pool, 600 m from Florida Lake, Roodepoort. What to ask before you sign.">
   <article class="wrap block first sheet guide">
     <Crumbs {trail} />
-    <h1>Apartments to rent at Flora Villas</h1>
+    <h1>Two-bedroom flats to rent in Florida, Roodepoort</h1>
     <ul class="units" data-listings="rent" hidden></ul>
     {rentals.length
       ? <ul class="units">{rentals.map((flat) => <RentRow {flat} />)}</ul>
       : <p class="lead" data-none>No apartments are listed to rent here at the moment. Owners and their agencies let the apartments themselves, so new ones may appear on the property portals first, under Florida or Florida Lake.</p>}
+
+    <h2>What the flats are like</h2>
+    <p>Every apartment at Flora Villas has two bedrooms, one bathroom and an open lounge and kitchen, in about 80 m². The buildings have three storeys and stand around the garden. <a href="units.html">Open an apartment for sale</a> to see what the rooms look like.</p>
 
     <h2>What you share</h2>
     <p>Residents share the garden, swimming pool, playground, thatched lapa and braai area. Guards are on duty day and night. <a href="florida-roodepoort.html">See what is nearby</a>.</p>
