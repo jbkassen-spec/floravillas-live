@@ -1,0 +1,17 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page cover="b01" portal="staff" title="Listings, Flora Villas admin" description="Admin page for apartments for sale and to rent at Flora Villas." noindex>
+  <section class="wrap block first sheet account" id="admin-listings">
+    <p class="muted" id="loading">Loading listings.</p>
+    <div id="page" hidden>
+      <h1>Listings</h1>
+      <p><a class="button" href="listings.html">Add a listing</a></p>
+      <p class="message" id="page-message" role="status"></p>
+      <section class="part"><h2>Waiting for you</h2><ul id="waiting" class="moves"></ul></section>
+      <section class="part"><h2>On the website</h2><ul id="live" class="moves"></ul></section>
+      <details class="part"><summary><h3>Declined and ended</h3></summary><ul id="past" class="moves"></ul></details>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

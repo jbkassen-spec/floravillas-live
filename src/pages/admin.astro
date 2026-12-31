@@ -35,7 +35,7 @@ import Page from '../layouts/Page.astro';
           <div><label for="p-relation">Owner or tenant</label><select id="p-relation" name="relation"><option value="owner">Owner</option><option value="tenant">Tenant</option></select></div>
           <div><label for="p-email">Email, if any</label><input id="p-email" name="email" type="email" maxlength="190" autocomplete="off" /></div>
           <div><label for="p-phone">Phone, if any</label><input id="p-phone" name="phone" type="tel" maxlength="30" autocomplete="off" /></div>
-          <div><label for="p-role">Access</label><select id="p-role" name="role"><option value="resident">Resident: own unit only</option><option value="shareholder">Shareholder: sees all, changes nothing</option><option value="reader">Meter reader: meters only</option><option value="admin">Admin or trustee: everything</option></select></div>
+          <div><label for="p-role">Access</label><select id="p-role" name="role"><option value="resident">Resident: own unit only</option><option value="shareholder">Shareholder: sees all, changes nothing</option><option value="reader">Meter reader: meters only</option><option value="agent">Agency: adds listings only</option><option value="admin">Admin or trustee: everything</option></select></div>
         </div>
         <button class="button" type="submit">Save</button>
         <button class="button quiet" type="button" data-close>Cancel</button>

@@ -11,7 +11,7 @@ import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 const dist = new URL('../dist/', import.meta.url);
 const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
 // Private pages: never indexed, never in the sitemap.
-const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'setup.html'];
+const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'listing.html', 'setup.html'];
 const read = (f) => readFileSync(new URL(f, dist), 'utf8');
 
 test('every local link, image, script and style exists and is relative', () => {
@@ -37,7 +37,7 @@ test('every unit has a page with its price and advert, and is on the units page'
 
 test('the sign-in page is hidden from search engines and only linked from the footer', () => {
   for (const page of hidden) assert.match(read(page), /<meta name="robots" content="noindex"/, page);
-  for (const name of ['account', 'admin', 'setup']) assert.ok(!read('sitemap.xml').includes(name) && !read('index.html').includes(`${name}.html`), name);
+  for (const name of ['account', 'admin', 'setup', 'listing']) assert.ok(!read('sitemap.xml').includes(name) && !read('index.html').includes(`${name}.html`), name);
   assert.ok(!read('sitemap.xml').includes('sign-in') && !read('sitemap.html').split('<footer')[0].includes('sign-in'));
   assert.match(read('sign-in.html'), /<meta name="robots" content="noindex"/);
   for (const page of pages.filter((p) => !hidden.includes(p))) assert.equal(read(page).split('<footer')[0].includes('sign-in.html'), false, page);
@@ -128,7 +128,7 @@ test('signed-in pages have their own menu and a way to sign out, and public page
   const header = (page) => read(page).split('<main')[0];
   for (const page of pages) {
     const portal = read(page).match(/<body data-portal="(\w+)"/)?.[1];
-    const expected = page.startsWith('admin') ? 'staff' : ['account.html', 'moving.html'].includes(page) ? 'resident' : undefined;
+    const expected = page.startsWith('admin') ? 'staff' : ['account.html', 'moving.html', 'listings.html'].includes(page) ? 'resident' : undefined;
     assert.equal(portal, expected, page);
     assert.equal(header(page).includes('data-sign-out'), Boolean(expected), page);
   }

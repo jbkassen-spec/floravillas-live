@@ -21,23 +21,28 @@ import Page from '../layouts/Page.astro';
       <div class="greeting"><h1 id="hello"></h1><p id="hello-unit" class="muted"></p></div>
       <p id="to-admin" hidden><a href="admin-overview.html"></a></p>
       <div class="now">
-        <div class="owe" id="owe" aria-live="polite"><p>Loading your bills.</p></div>
+        <div class="owe not-agent" id="owe" aria-live="polite"><p>Loading your bills.</p></div>
         <div class="glance">
+          <div id="to-listings" hidden>
+            <h2>Selling or letting?</h2>
+            <p class="muted">Put your apartment on the website with your own photos.</p>
+            <p><a href="listings.html">Your listings</a></p>
+          </div>
           <div id="usage" hidden></div>
-          <div>
+          <div class="not-agent">
             <h2>Moving something big?</h2>
             <p class="muted">Tell us at least 48 hours before the truck comes.</p>
             <p><a href="moving.html">Moving form</a></p>
           </div>
         </div>
       </div>
-      <section class="part" aria-labelledby="bills-title">
+      <section class="part not-agent" aria-labelledby="bills-title">
         <h2 id="bills-title">Bills</h2>
         <p id="no-bills" hidden>You have no bills here yet.</p>
         <ul id="bills" class="people"></ul>
         <p class="muted note" id="bills-note" hidden>A payment can take a few days to show here.</p>
       </section>
-      <section class="part" aria-labelledby="meters-title">
+      <section class="part not-agent" aria-labelledby="meters-title">
         <h2 id="meters-title">Meters</h2>
         <div id="meters"></div>
       </section>

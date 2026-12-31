@@ -19,8 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
   INDEX (unit)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- A meter reader can only read meters.
-ALTER TABLE users MODIFY role ENUM('resident','shareholder','admin','reader') NOT NULL DEFAULT 'resident';
+-- A meter reader can only read meters, and an agent can only add listings.
+ALTER TABLE users MODIFY role ENUM('resident','shareholder','admin','reader','agent') NOT NULL DEFAULT 'resident';
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash CHAR(64) PRIMARY KEY,
@@ -152,4 +152,35 @@ CREATE TABLE IF NOT EXISTS reading_photos (
   created_at DATETIME NOT NULL,
   FOREIGN KEY (reading_id) REFERENCES readings(id) ON DELETE CASCADE,
   FOREIGN KEY (owner_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Apartments for sale and to rent. A listing belongs to the owner or agency who added it.
+CREATE TABLE IF NOT EXISTS listings (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  deal ENUM('sale','rent') NOT NULL,
+  unit VARCHAR(5) NOT NULL,
+  price INT UNSIGNED NOT NULL,
+  deposit INT UNSIGNED NULL,
+  levies INT UNSIGNED NULL,
+  available_on DATE NULL,
+  floor VARCHAR(20) NULL,
+  size INT UNSIGNED NULL,
+  parking VARCHAR(60) NULL,
+  about VARCHAR(800) NOT NULL,
+  contact_name VARCHAR(80) NOT NULL,
+  contact_phone VARCHAR(30) NOT NULL,
+  url VARCHAR(300) NULL,
+  status ENUM('waiting','live','declined') NOT NULL DEFAULT 'waiting',
+  office_note VARCHAR(500) NULL,
+  expires_on DATE NOT NULL,
+  created_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS listing_photos (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  listing_id INT UNSIGNED NOT NULL,
+  file VARCHAR(40) NOT NULL,
+  FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

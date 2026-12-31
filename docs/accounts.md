@@ -16,6 +16,7 @@ Admins create every login. There is no sign-up. All data is on Afrihost, in one 
 | Resident | Their own bills, meters, moves and details | Their own password, details check and moving form |
 | Shareholder | Every portfolio, bill, meter, move and report. No phone numbers, emails or login names | Nothing |
 | Meter reader | Meters only, without names | Adds readings with a photo |
+| Agency | Its own listings | Its own listings |
 | Admin or trustee | Everything | Everything |
 
 Owning a unit does not give shareholder access by itself. An admin chooses it for each person, because it shows what every household owes.
@@ -58,6 +59,16 @@ Residents use the moving form to move in, move out or move furniture. It follows
 - An admin approves or declines on the Moves page. For a tenant, the admin first confirms that the owner agrees.
 - Print for the gate makes a list of approved moves, with space for the truck registration and the guard's signature.
 - The site does not email Trafalgar or the security guard. Until they agree to work from this page, keep sending them the form as before.
+
+## Listings
+
+Owners and agencies add apartments for sale or to rent, with their own photos, on `listings.html`. Owners get there from their account page.
+
+- An owner can only list their own unit. Tenants cannot list. An agency can list any unit, and sees nothing about residents.
+- Nothing is public until an admin approves it on the Listings page. A change to an approved listing takes it off until it is approved again. What an admin adds goes on at once.
+- A listing comes off after 60 days unless it is renewed, when it is removed, or when the login of the person who added it is switched off.
+- For an agency login, open Residents, choose Add a person, set Access to Agency and leave the unit empty.
+- The apartments that came from adverts are still in `src/data/units.json`. Replace each one with a listing from its owner or agency, and then take it out of that file.
 
 ## Updating the database
 

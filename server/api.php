@@ -13,6 +13,7 @@ require __DIR__ . '/money.php';
 require __DIR__ . '/moves.php';
 require __DIR__ . '/photos.php';
 require __DIR__ . '/overview.php';
+require __DIR__ . '/listings.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -211,7 +212,7 @@ function choice(array $in, string $key, string $label, array $allowed, string $d
 /** The details an admin enters for one person. */
 function person(array $in): array
 {
-    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader'], 'resident');
+    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader', 'agent'], 'resident');
     $unit = text($in, 'unit', 'Unit number', 5, $role === 'resident');
     if ($unit !== null && !preg_match('/^[1-9][0-9]{0,3}[A-Za-z]?$/', $unit)) {
         throw new Fail(422, 'Unit number must be a number, such as 130.');
@@ -413,10 +414,14 @@ if ($method === 'POST') {
     }
     $upload = $route === 'POST admin/bills/#/file';
     $photo = $route === 'POST admin/meter-photo';
+    $picture = $route === 'POST listings/#/photo';
+    if ($picture) {
+        requireLister();
+    }
     if ($upload || $photo) {
         requireRole('admin', ...($photo ? ['reader'] : [])); // before reading a large file
     }
-    $limit = $upload ? MAX_FILE : ($photo ? (int) (MAX_PHOTO * 1.4) : 300000);
+    $limit = $upload ? MAX_FILE : ($photo || $picture ? (int) (MAX_PHOTO * 1.4) : 300000);
     $raw = (string) file_get_contents('php://input', false, null, 0, $limit + 1);
     if (strlen($raw) > $limit) {
         throw new Fail(413, $upload ? 'The PDF is larger than 5 MB.' : 'That is too much at once.');
@@ -433,6 +438,7 @@ moneyRoutes($route, $id, $in, $raw);
 moveRoutes($route, $id, $in);
 photoRoutes($route, $id, $in);
 overviewRoutes($route);
+listingRoutes($route, $id, $in);
 
 switch ($route) {
     case 'POST setup':

@@ -358,6 +358,75 @@ test('the monthly report works out what each unit used between rounds', async ()
   assert.ok(row.startsWith(`"301","'=SUM(A1) Rita",`) && row.includes('"410.50","2026-10-10"'), row); // a name cannot run as a formula
 });
 
+const flat = { deal: 'rent', price: 'R 6 500', deposit: '7500', available_on: '2027-02-01', floor: 'First floor', size: '80', parking: 'One carport', about: 'Bright, with a balcony.', contact_name: 'Olive', contact_phone: '082 000 0000', agreed: true };
+
+test('an owner lists their own unit, and only an approved listing is public', async () => {
+  const olive = await resident({ first_name: 'Olive', last_name: 'Owner', unit: '88', relation: 'owner' });
+  const tom = await resident({ first_name: 'Tom', last_name: 'Tenant', unit: '89', relation: 'tenant' });
+  const open = async () => (await fresh().call('listings')).body.listings;
+  assert.equal((await tom.v.call('listings', flat)).status, 403, 'tenants cannot list');
+  assert.equal((await fresh().call('listings', flat)).status, 401);
+  for (const [bad, reason] of [[{ agreed: false }, /Confirm/], [{ price: '65.50' }, /whole amount/], [{ price: '' }, /missing/], [{ contact_phone: 'call me' }, /not valid/], [{ url: 'javascript:alert(1)' }, /https/], [{ url: 'http://x.co.za' }, /https/], [{ floor: 'roof' }, /Floor/], [{ size: '5' }, /Size/], [{ deal: 'swap' }, /sale or rent/], [{ available_on: '2027-02-31' }, /valid date/]]) {
+    const r = await olive.v.call('listings', { ...flat, ...bad });
+    assert.equal(r.status, 422, JSON.stringify(bad));
+    assert.match(r.body.error, reason);
+  }
+  const { id } = (await olive.v.call('listings', { ...flat, unit: '1' })).body;
+  assert.equal((await olive.v.call('listings', flat)).status, 409, 'one listing of each kind');
+  const pic = (await olive.v.call(`listings/${id}/photo`, { photo: jpeg })).body.id;
+  assert.equal((await olive.v.call(`listings/${id}/photo`, { photo: Buffer.from('<?php').toString('base64') })).status, 422);
+  const located = Buffer.concat([Buffer.from(jpeg, 'base64').subarray(0, 2), Buffer.from([0xff, 0xe1, 0, 10]), Buffer.from('Exif\0\0xx'), Buffer.from(jpeg, 'base64').subarray(2)]);
+  assert.match((await olive.v.call(`listings/${id}/photo`, { photo: located.toString('base64') })).body.error, /where it was taken/);
+  const [mine] = (await olive.v.call('listings/mine')).body.listings;
+  assert.deepEqual([mine.unit, mine.price, mine.deposit, mine.size, mine.status, mine.photos], ['88', 6500, 7500, 80, 'waiting', [pic]], 'the unit comes from our records');
+  assert.deepEqual(await open(), []);
+  assert.equal((await fresh().call(`listing-photos/${pic}`)).status, 404, 'its photos are private too');
+  assert.equal((await olive.v.call(`listing-photos/${pic}`)).status, 200);
+  assert.equal((await tom.v.call(`listing-photos/${pic}`)).status, 404);
+  assert.equal((await olive.v.call(`admin/listings/${id}/decide`, { approve: true })).status, 403, 'owners cannot approve');
+
+  const [seen] = (await admin.call('admin/listings')).body.listings;
+  assert.deepEqual([seen.id, seen.by, seen.by_kind], [id, 'Olive Owner', 'owner of unit 88']);
+  assert.equal((await admin.call(`admin/listings/${id}/decide`, { approve: false })).status, 422, 'a refusal needs a reason');
+  assert.equal((await admin.call(`admin/listings/${id}/decide`, { approve: true })).status, 200);
+  const [live] = await open();
+  assert.deepEqual([live.id, live.contact_phone, live.floor], [id, '082 000 0000', 'first floor']);
+  for (const secret of ['user_id', 'status', 'office_note', 'by', 'created_at']) assert.ok(!(secret in live), secret);
+  const got = await fresh().call(`listing-photos/${pic}`);
+  assert.deepEqual([got.status, got.type, got.body.toString('base64')], [200, 'image/jpeg', jpeg]);
+
+  assert.equal((await olive.v.call(`listings/${id}`, { ...flat, price: '6000' })).status, 200);
+  assert.deepEqual(await open(), [], 'a change waits for approval again');
+  assert.equal((await olive.v.call(`listings/${id}/renew`, {})).status, 409);
+  await admin.call(`admin/listings/${id}/decide`, { approve: true });
+  assert.equal((await open())[0].price, 6000);
+  assert.match((await olive.v.call(`listings/${id}/renew`, {})).body.expires_on, /^20\d\d-\d\d-\d\d$/);
+  for (let i = 0; i < 7; i++) assert.equal((await olive.v.call(`listings/${id}/photo`, { photo: jpeg })).status, 200);
+  assert.equal((await olive.v.call(`listings/${id}/photo`, { photo: jpeg })).status, 422, 'at most eight photos');
+  for (const path of [`listings/${id}`, `listings/${id}/remove`, `listings/${id}/photo`]) assert.equal((await tom.v.call(path, { ...flat, photo: jpeg })).status, 403, path);
+  assert.equal((await olive.v.call(`listings/${id}/remove`, {})).status, 200);
+  assert.equal((await admin.call(`listing-photos/${pic}`)).status, 404, 'removing the listing removes its photos');
+});
+
+test('an agency lists any unit, sees only its own listings, and nothing about residents', async () => {
+  const agency = await resident({ first_name: 'Prop', last_name: 'Agency', role: 'agent' });
+  const other = await resident({ first_name: 'Rival', last_name: 'Agency', role: 'agent' });
+  assert.equal((await agency.v.call('listings', flat)).status, 422, 'an agency must name the unit');
+  const { id } = (await agency.v.call('listings', { ...flat, deal: 'sale', price: '550000', levies: '1603', unit: '12' })).body;
+  const [mine] = (await agency.v.call('listings/mine')).body.listings;
+  assert.deepEqual([mine.unit, mine.price, mine.levies, mine.deposit, mine.status], ['12', 550000, 1603, null, 'waiting']);
+  assert.deepEqual((await other.v.call('listings/mine')).body.listings, []);
+  for (const path of [`listings/${id}`, `listings/${id}/remove`, `listings/${id}/renew`]) assert.equal((await other.v.call(path, { ...flat, unit: '12' })).status, 404, path);
+  for (const path of ['admin/people', 'admin/bills', 'admin/meters', 'admin/overview', 'admin/moves', 'admin/report', 'admin/listings', 'admin/portfolio?unit=201', 'admin/unit?unit=201']) assert.equal((await agency.v.call(path)).status, 403, path);
+  assert.deepEqual([(await agency.v.call('bills')).body.bills, (await agency.v.call('meters')).body.meters], [[], []]);
+  await admin.call(`admin/listings/${id}/decide`, { approve: true });
+  const person = (await admin.call('admin/people')).body.people.find((p) => p.login === agency.login);
+  await admin.call(`admin/people/${person.id}/active`, { active: false });
+  assert.deepEqual((await fresh().call('listings')).body.listings, [], 'switching off the login takes its listings off the website');
+  const own = (await admin.call('listings', { ...flat, unit: '45' })).body.id;
+  assert.equal((await fresh().call('listings')).body.listings[0].id, own, 'an admin needs no approval');
+});
+
 test('guessing is blocked, even with many tries at once', async () => {
   const r = await resident({ first_name: 'Guess', last_name: 'Target', unit: '99' });
   const tries = await Promise.all(Array.from({ length: 20 }, () => fresh().call('login', { login: r.login, password: 'wrong password' })));

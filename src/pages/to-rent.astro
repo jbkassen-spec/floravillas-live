@@ -10,9 +10,10 @@ const trail = [['To rent', 'to-rent.html']];
   <article class="wrap block first sheet guide">
     <Crumbs {trail} />
     <h1>Apartments to rent at Flora Villas</h1>
+    <ul class="units" data-listings="rent" hidden></ul>
     {rentals.length
       ? <ul class="units">{rentals.map((flat) => <RentRow {flat} />)}</ul>
-      : <p class="lead">No apartments are listed to rent here at the moment. Owners and their agencies let the apartments themselves, so new ones may appear on the property portals first, under Florida or Florida Lake.</p>}
+      : <p class="lead" data-none>No apartments are listed to rent here at the moment. Owners and their agencies let the apartments themselves, so new ones may appear on the property portals first, under Florida or Florida Lake.</p>}
 
     <h2>What you share</h2>
     <p>Residents share the garden, swimming pool, playground, thatched lapa and braai area. Guards are on duty day and night. <a href="florida-roodepoort.html">See what is nearby</a>.</p>
@@ -28,7 +29,7 @@ const trail = [['To rent', 'to-rent.html']];
     <p>See the apartment and meet the owner or agency there before you pay anything. Moving in needs the body corporate’s approval at least 48 hours before a truck comes.</p>
 
     <h2>List your apartment</h2>
-    <p>If you own an apartment here, or you are its agency, we can list it to rent or for sale. Write to <Email to="general" /> with:</p>
+    <p>If you own an apartment here and have a login, <a href="listings.html" rel="nofollow">add your listing online</a>. Agencies can ask us for a login. You can also write to <Email to="general" /> with:</p>
     <ul>
       <li>the unit number, floor, size and parking</li>
       <li>the rent and deposit, or the asking price</li>
@@ -38,4 +39,5 @@ const trail = [['To rent', 'to-rent.html']];
     </ul>
     <p>Tell us as soon as it is let or sold, so that we can take it off.</p>
   </article>
+  <script is:inline src="listings.js" defer></script>
 </Page>
