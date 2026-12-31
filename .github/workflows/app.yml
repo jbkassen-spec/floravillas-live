@@ -39,6 +39,8 @@ jobs:
             cp app/build/outputs/bundle/liveRelease/*.aab out/flora-villas-play-store.aab
             cp app/build/outputs/bundle/metersRelease/*.aab out/flora-villas-meters-play-store.aab
             rm -f "$FV_KEYSTORE"
+            # The website names this key, so that the app opens without an address bar. A fingerprint is public.
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs out/flora-villas.apk | grep 'SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "::notice::No signing key yet, so these are trial builds, not for residents. Uninstall the old one before installing a new one."
             ./gradlew --no-daemon :app:lintLiveDebug :app:assembleStagingDebug :app:assembleLiveDebug :app:assembleMetersDebug
