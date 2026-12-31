@@ -69,7 +69,7 @@ The app updates its own tables after a deploy. Every statement in `server/schema
 |---|---|
 | `public_html` | The website. `api/index.php` only starts the code below. |
 | `floravillas-app` | The accounts code. Each deploy replaces it. |
-| `floravillas-private` | `config.php`, which you create by hand, `portal.sqlite` with all the data, and `files` with the PDF bills and meter photos. A deploy never touches it. |
+| `floravillas-private` | `config.php`, `portal.sqlite` with all the data, and `files` with the PDF bills and meter photos. The first deploy makes it, and later ones never change it. |
 
 ## Opening accounts, once
 
@@ -77,13 +77,13 @@ Until these steps are done, the Residents page says that accounts are not open y
 
 1. Make sure `https://floravillas.co.za` has a valid certificate. The accounts refuse to work without https.
 2. In cPanel, open MultiPHP Manager and check that the domain uses PHP 8.1 or newer.
-3. In File Manager, go to your home folder, not `public_html`. Create a folder named `floravillas-private`.
-4. Copy `floravillas-app/config.example.php` into it and rename the copy to `config.php`. For `setup_key`, type a long random text of at least 24 letters and numbers. Leave the `sqlite` line as it is.
-5. Set the permissions of `config.php` to 0600.
-6. Open `https://floravillas.co.za/setup.html`, enter the setup key and create the first admin. This also creates the database file.
-7. Clear the `setup_key` in `config.php`. Setup also refuses to run again once an admin exists.
+3. Deploy. The first deploy makes the `floravillas-private` folder with `config.php` and a random one-time code in `setup-code.txt`. Later deploys leave the folder alone.
+4. In File Manager, open `floravillas-private` in your home folder and copy the code from `setup-code.txt`. You may replace it with your own, of at least 24 letters and numbers.
+5. Open `https://floravillas.co.za/setup.html`, enter the code and create the first admin. This also creates the database file, and removes `setup-code.txt`.
 
-To use MySQL instead, remove the `sqlite` line and fill in the database name, user and password. This starts empty: data does not move over by itself.
+Never delete `config.php` or `portal.sqlite`. The first holds the settings and the second holds all the data.
+
+To use MySQL instead, remove the `sqlite` line in `config.php` and fill in the database name, user and password. This starts empty: data does not move over by itself.
 
 Never put the real `config.php` in GitHub, in `public_html`, in an email or in a chat.
 

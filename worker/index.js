@@ -376,7 +376,7 @@ const routes = {
     if (a.env.SETUP_KEY.length < 24) throw new Fail(403, 'Add a setup key of at least 24 characters to the config file first.');
     if (await a.one("SELECT 1 AS x FROM users WHERE role = 'admin' LIMIT 1")) throw new Fail(403, 'Setup is already done.');
     await a.countTry('setup');
-    if (typeof input.key !== 'string' || !await same(a.env.SETUP_KEY, input.key)) throw new Fail(403, 'The setup key is wrong.');
+    if (typeof input.key !== 'string' || !await same(a.env.SETUP_KEY, input.key)) throw new Fail(403, 'The setup code is wrong.');
     const p = person({ ...input, role: 'admin' });
     const login = a.newLogin(p, await a.everyone());
     const password = goodPassword(input.password, { login, email: p.email });

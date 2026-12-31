@@ -10,6 +10,7 @@ const { home, units: checked, guides, legal } = site.updated;
 export const groups = [
   ['Flora Villas', [
     ['./', 'Home', home, ['b01', 'b16', 'b17', 'b19', 'b21', 'b18', 'b23', 'b28', 'b11']],
+    ['to-rent.html', 'Apartments to rent', guides, []],
     ['florida-roodepoort.html', 'Living in Florida, Roodepoort', guides, ['b23']],
     ['buying-an-apartment.html', 'Buying an apartment', guides, []],
     ['contact.html', 'Contact and directions', home, []],

@@ -9,7 +9,7 @@ const live = Boolean(Astro.site);
 const canonical = live && new URL(here === 'index' ? './' : `${here}.html`, Astro.site).href;
 const url = (path) => new URL(path, Astro.site).href;
 const menu = [['./#about', 'About'], ['./#shared', 'Shared areas'], ['./#location', 'Location'], ['contact.html', 'Contact']];
-const nav = [['units.html', 'Units for sale'], ['./#about', 'About'], ['florida-roodepoort.html', 'Living in Florida'], ['buying-an-apartment.html', 'Buying guide'], ['contact.html', 'Contact']];
+const nav = [['units.html', 'Units for sale'], ['to-rent.html', 'To rent'], ['./#about', 'About'], ['florida-roodepoort.html', 'Living in Florida'], ['buying-an-apartment.html', 'Buying guide'], ['contact.html', 'Contact']];
 // Signed-in pages have their own menu. The server decides what each login may open; "reader" only keeps the menu short for the meter reader.
 const portals = {
   staff: [['admin-overview.html', 'Overview'], ['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters', true], ['admin-report.html', 'Meter report'], ['admin-moves.html', 'Moves'], ['account.html', 'My account', true]],
@@ -81,6 +81,7 @@ const graph = live ? [
     </div>
     <nav aria-label="Menu">
       {!portal && <a href="units.html" aria-current={unitsHere}>Units for sale</a>}
+      {!portal && <a href="to-rent.html" aria-current={here === 'to-rent' ? 'page' : undefined}>To rent</a>}
       {items.map(link).map(({ label, ...a }) => <a {...a}>{label}</a>)}
       {portal && <button type="button" data-sign-out>Sign out</button>}
     </nav>

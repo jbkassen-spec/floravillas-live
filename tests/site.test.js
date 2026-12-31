@@ -1,7 +1,10 @@
 // Checks the built site in dist/. Run `npm run build` first.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import units from '../src/data/units.json' with { type: 'json' };
 import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 
@@ -150,4 +153,25 @@ test('the SQLite and MySQL versions of the database have the same tables and col
     .map(([, name, body]) => [name, body.split('\n').map((l) => l.trim().split(' ')[0]).filter((c) => /^[a-z]/.test(c))]));
   assert.ok(Object.keys(tables('schema.sql')).length >= 12);
   assert.deepEqual(tables('schema.sqlite.sql'), tables('schema.sql'));
+});
+
+test('a deploy prepares the private folder once and never overwrites it', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fv-home-'));
+  cpSync(new URL('../server/', import.meta.url), join(home, 'floravillas-app'), { recursive: true });
+  const run = () => execFileSync('/bin/sh', [join(home, 'floravillas-app/first-setup.sh')], { env: { PATH: process.env.PATH, HOME: home } });
+  const file = (name) => join(home, 'floravillas-private', name);
+  run();
+  const code = readFileSync(file('setup-code.txt'), 'utf8');
+  assert.match(code, /^[0-9a-f]{32}$/);
+  assert.match(readFileSync(file('config.php'), 'utf8'), /'sqlite' => true/);
+  for (const name of ['setup-code.txt', 'config.php']) assert.equal(statSync(file(name)).mode & 0o777, 0o600, name);
+  writeFileSync(file('config.php'), 'mine');
+  run();
+  assert.equal(readFileSync(file('config.php'), 'utf8'), 'mine');
+  assert.equal(readFileSync(file('setup-code.txt'), 'utf8'), code);
+  rmSync(file('setup-code.txt'));
+  writeFileSync(file('setup-done'), '');
+  run();
+  assert.ok(!existsSync(file('setup-code.txt')), 'no new code once there is an admin');
+  rmSync(home, { recursive: true });
 });

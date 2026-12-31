@@ -124,7 +124,9 @@ footer :focus-visible { outline-color: #fff; }
 .guide h2 { margin-block: var(--s4) var(--s2); }
 .guide > p, .guide > ul, .guide > ol { max-width: 44rem; }
 .guide > p + p { margin-block-start: var(--s2); }
-.guide > ul, .guide > ol { padding-inline-start: 1.25rem; list-style: disc; }
+.guide > ul:not(.units), .guide > ol { padding-inline-start: 1.25rem; list-style: disc; }
+.guide > ul.units { max-width: none; }
+.guide > ul + p, .guide > ol + p { margin-block-start: var(--s2); }
 .guide > ol { margin: 0; list-style: decimal; }
 .guide > ul li + li, .guide > ol li + li { margin-block-start: var(--s1); }
 .after { margin-block-start: var(--s2); }
@@ -135,7 +137,7 @@ footer :focus-visible { outline-color: #fff; }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--s1) var(--s3); }
 .units { margin-block-start: var(--s3); border-block-end: 1px solid var(--line); }
 .unit { border-block-start: 1px solid var(--line); }
-.unit a { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr) auto; gap: clamp(1.25rem, 3vw, 2.5rem); align-items: center; padding-block: var(--s3); color: inherit; text-decoration: none; }
+.unit > a, .unit-in { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr) auto; gap: clamp(1.25rem, 3vw, 2.5rem); align-items: center; padding-block: var(--s3); color: inherit; text-decoration: none; }
 .unit img { aspect-ratio: 3 / 2; border-radius: 4px; }
 .unit h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; text-decoration-color: transparent; transition: text-decoration-color 0.2s; }
 .unit a:hover h3 { text-decoration-color: var(--blue); }
@@ -425,7 +427,7 @@ body:not([data-role="admin"]) .edit, body[data-role="shareholder"] .reads, body[
   .tabs a { flex: 1; display: grid; justify-items: center; align-content: center; gap: 0.125rem; min-height: 3.375rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.3; text-decoration: none; }
   .tabs a[aria-current] { color: var(--blue); font-weight: 600; }
   .tabs svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .unit a { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+  .unit > a, .unit-in { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
   .unit-price { text-align: start; }
   .tiles, .agencies li { grid-template-columns: minmax(0, 1fr); }
   .signin dl > div, .contact > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
