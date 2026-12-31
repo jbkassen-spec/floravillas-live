@@ -67,7 +67,7 @@
       throw Object.assign(new Error(body === undefined ? 'We could not reach the server. Check your connection and try again.' : 'We could not reach the server. Reload the page to see whether it was saved before you try again.'), { status: 0 });
     }
     if (res.ok && !path.includes('quiet=1')) used = Date.now();
-    if (path.startsWith('me') && res.ok) {
+    if (/^me(\?|$)/.test(path) && res.ok) { // not "meters"
       watch(data.left);
       if (data.user.needs_two_step && !$('two-step')) location.replace('account.html');
     }
