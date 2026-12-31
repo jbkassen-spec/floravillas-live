@@ -1,0 +1,28 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page cover="b01" portal="staff" title="Messages, Flora Villas admin" description="Admin page to send a message to residents of Flora Villas." noindex>
+  <section class="wrap block first sheet account" id="admin-messages">
+    <p class="muted" id="loading">Loading messages.</p>
+    <div id="page" hidden>
+      <h1>Messages</h1>
+      <p class="lead">A message shows in each person’s account, and as a notification on their phone if they turned that on. Do not rely on it for emergencies.</p>
+      <p class="message" id="page-message" role="status"></p>
+      <form id="message" class="form panel" novalidate>
+        <div class="fields">
+          <div><label for="g-to">Who gets it?</label><select id="g-to" name="to"><option value="everyone">Everyone with a unit</option><option value="owners">Owners</option><option value="tenants">Tenants</option><option value="unit">One unit</option></select></div>
+          <div id="g-unit-box" hidden><label for="g-unit">Unit number</label><input id="g-unit" name="unit" inputmode="numeric" maxlength="5" autocomplete="off" /></div>
+        </div>
+        <label for="g-title">Title</label>
+        <input id="g-title" name="title" maxlength="80" autocomplete="off" placeholder="Water off tomorrow" required />
+        <label for="g-body">Message</label>
+        <textarea id="g-body" name="body" rows="4" maxlength="600" required></textarea>
+        <p class="muted">The title and message can show on a locked phone. Leave out private details.</p>
+        <button class="button" type="submit">Send</button>
+        <p class="message" role="status"></p>
+      </form>
+      <section class="part"><h2>Sent</h2><ul id="sent" class="people"></ul></section>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

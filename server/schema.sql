@@ -184,3 +184,75 @@ CREATE TABLE IF NOT EXISTS listing_photos (
   file VARCHAR(40) NOT NULL,
   FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- How many changes each person or connection sent in a minute.
+CREATE TABLE IF NOT EXISTS rate (
+  who VARCHAR(60) NOT NULL,
+  minute INT UNSIGNED NOT NULL,
+  n INT UNSIGNED NOT NULL,
+  PRIMARY KEY (who, minute)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Notices to people. "page" is where a tap on the notice goes.
+CREATE TABLE IF NOT EXISTS notices (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  title VARCHAR(80) NOT NULL,
+  body VARCHAR(600) NOT NULL,
+  page VARCHAR(60) NOT NULL,
+  created_at DATETIME NOT NULL,
+  seen_at DATETIME NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Phones that want a tap when there is a new notice. "mark" is a fingerprint of the address.
+CREATE TABLE IF NOT EXISTS push_phones (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  mark CHAR(64) NOT NULL UNIQUE,
+  address VARCHAR(500) NOT NULL,
+  created_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- What the office sent to many people at once.
+CREATE TABLE IF NOT EXISTS messages (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(80) NOT NULL,
+  body VARCHAR(600) NOT NULL,
+  audience VARCHAR(20) NOT NULL,
+  sent INT UNSIGNED NOT NULL,
+  created_by INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- When each session was last used.
+CREATE TABLE IF NOT EXISTS session_use (
+  token_hash CHAR(64) PRIMARY KEY,
+  seen_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The second step at sign-in: the key shared with the person's authenticator app. It is on once on_at is set.
+CREATE TABLE IF NOT EXISTS two_step (
+  user_id INT UNSIGNED PRIMARY KEY,
+  secret CHAR(32) NOT NULL,
+  used_step INT UNSIGNED NOT NULL,
+  on_at DATETIME NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS two_step_codes (
+  user_id INT UNSIGNED NOT NULL,
+  code_hash CHAR(64) NOT NULL,
+  PRIMARY KEY (user_id, code_hash),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- People who gave the right password and still have to give a code.
+CREATE TABLE IF NOT EXISTS two_step_waiting (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  mark CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -39,3 +39,16 @@ CREATE TABLE IF NOT EXISTS listings (
   status TEXT NOT NULL DEFAULT 'waiting', office_note TEXT, expires_on TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (user_id, unit, deal)
 );
 CREATE TABLE IF NOT EXISTS listing_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE, file TEXT NOT NULL);
+-- How many changes each person or connection sent in a minute.
+CREATE TABLE IF NOT EXISTS rate (who TEXT NOT NULL, minute INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (who, minute));
+-- Notices to people, the phones that want a tap when there is one, the key for those taps, and what the office sent to many people.
+CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL, page TEXT NOT NULL, created_at INTEGER NOT NULL, seen_at INTEGER);
+CREATE INDEX IF NOT EXISTS notices_user ON notices (user_id);
+CREATE TABLE IF NOT EXISTS push_phones (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, mark TEXT NOT NULL UNIQUE, address TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS push_key (id INTEGER PRIMARY KEY CHECK (id = 1), jwk TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, audience TEXT NOT NULL, sent INTEGER NOT NULL, created_by INTEGER NOT NULL, created_at INTEGER NOT NULL);
+-- When each session was last used, and the second step at sign-in.
+CREATE TABLE IF NOT EXISTS session_use (token_hash TEXT PRIMARY KEY, seen_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS two_step (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, secret TEXT NOT NULL, used_step INTEGER NOT NULL, on_at INTEGER);
+CREATE TABLE IF NOT EXISTS two_step_codes (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, PRIMARY KEY (user_id, code_hash));
+CREATE TABLE IF NOT EXISTS two_step_waiting (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, mark TEXT NOT NULL, expires_at INTEGER NOT NULL);

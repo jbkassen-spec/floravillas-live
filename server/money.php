@@ -209,9 +209,10 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
                 q('INSERT INTO bills (user_id, unit, title, period, amount_cents, due_on, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)', [$to['id'], $to['unit'], $title, $period, $amount, $due, $admin['id'], at()]);
                 $new = (int) db()->lastInsertId();
                 audit((int) $admin['id'], 'bill_sent', (int) $to['id'], "bill $new, $title $period, $amount cents");
-                return ['who' => $who, 'id' => $new];
+                return ['who' => $who, 'id' => $new, 'user' => (int) $to['id']];
             });
-            send(200, ['sent' => $made]);
+            notify(array_column($made, 'user'), 'A new bill is ready', "$title for " . gmdate('F Y', (int) strtotime("$period-15")) . '.', 'account.html#bills-title');
+            send(200, ['sent' => array_map(fn ($m) => ['who' => $m['who'], 'id' => $m['id']], $made)]);
 
         case 'POST admin/bills/#/file':
             $admin = requireAdmin();

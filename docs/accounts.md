@@ -123,3 +123,30 @@ Everything is in the `floravillas-private` folder: the data, the PDFs, the meter
 ## Tests
 
 `npm run test:api` needs PHP and uses a SQLite file. To test MySQL or MariaDB, make an empty database whose name contains "test", and set `FV_TEST_DB_HOST`, `FV_TEST_DB_NAME`, `FV_TEST_DB_USER` and `FV_TEST_DB_PASS`. GitHub runs all three on each pull request.
+
+## Signing in and staying signed in
+
+| Account | Signed out after no activity for | At most |
+|---|---|---|
+| Admin or trustee | 30 minutes | 12 hours |
+| Shareholder | 1 hour | 12 hours |
+| Agency | 1 hour | 12 hours |
+| Meter reader | 2 hours | 12 hours |
+| Resident | 2 days | 7 days |
+
+The times are in `STAY`, in `server/signin.php` and `worker/index.js`. Change both.
+
+Two-step sign-in is optional, on the account page. It uses any authenticator app and needs no outside account. A person who loses their phone uses a recovery code. If those are lost too, an admin taps **Lost phone** on the Residents page, after making sure who is asking. An admin cannot do that for their own login, so keep two admins.
+
+## Notifications
+
+A notice is saved for a new bill, an answer about a move or a listing, and a message from the office. Admins get one for a new move, listing or correction. People who turned notifications on also get a tap on their phone. The tap carries no text: the phone fetches it from our server. The key for the taps is made by the server, in `floravillas-private/push-key.pem`. If it is lost, everyone must turn notifications off and on again.
+
+On an iPhone, notifications work only in the app on the home screen. They do not work in the Android APK, only in the app installed from Chrome.
+
+## Security checks
+
+- `npm run smoke -- https://floravillas.co.za` checks the live site from the outside and changes nothing. Run it after each deploy.
+- `npm run test:api` attacks a copy of the server: database injection, other people's data, forged requests, double taps, floods and guessing.
+- Pages allow only our own scripts, by a content policy in each page. A new inline script will not run unless its fingerprint is added in `src/layouts/Page.astro`.
+- A person can always change the pages in their own browser. That gives them nothing, because the server checks every request again.

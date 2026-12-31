@@ -18,6 +18,9 @@ const randomHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 const same = async (a, b) => (await sha(`x${a}`)) === (await sha(`x${b}`));
 
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const monthWords = (period) => new Date(`${period}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 // ---------- passwords ----------
 // Cloudflare's free plan allows very little computing per request, so this is weaker than on the live site.
 // The test site is for made-up people only.
@@ -106,10 +109,32 @@ const own = (u) => ({ login: u.login, first_name: u.first_name, last_name: u.las
 const billRow = (b) => ({ id: b.id, title: b.title, period: b.period, unit: b.unit, cents: b.amount_cents, due_on: b.due_on, paid: b.paid_at !== null, has_file: b.file !== null });
 const moveRow = ({ user_id, decided_by, decided_at, first_name, last_name, ...m }) => ({ ...m, intercom: !!m.intercom, owner_agreed: !!m.owner_agreed, created_at: stamp(m.created_at) });
 
+// Seconds without activity, and seconds in all, before someone must sign in again. The same as STAY in server/signin.php.
+const STAY = { admin: [1800, DAY / 2], shareholder: [3600, DAY / 2], agent: [3600, DAY / 2], reader: [7200, DAY / 2], resident: [2 * DAY, 7 * DAY] };
+
+// ---------- codes from an authenticator app (RFC 6238) ----------
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const tempPassword = () => {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes
+  const picks = [];
+  while (picks.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) picks.push(letters[n % 31]); }
+  return picks.join('').replace(/(.{4})(?=.)/g, '$1-');
+};
+const newSecret = () => [...crypto.getRandomValues(new Uint8Array(32))].map((n) => BASE32[n & 31]).join('');
+const codeAt = async (secret, step) => {
+  const bits = [...secret].map((c) => BASE32.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from(bits.match(/.{8}/g), (b) => parseInt(b, 2)), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const count = new DataView(new ArrayBuffer(8));
+  count.setUint32(4, step);
+  const h = new DataView(await crypto.subtle.sign('HMAC', key, count.buffer));
+  return String((h.getUint32(h.getUint8(19) & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+
 /** Everything one request needs. */
 class Api {
-  constructor(request, env) {
+  constructor(request, env, ctx) {
     this.request = request;
+    this.ctx = ctx;
     this.env = env;
     this.url = new URL(request.url);
     this.cookies = [];
@@ -124,13 +149,30 @@ class Api {
   get token() { return (this.request.headers.get('Cookie') || '').match(/(?:^|;\s*)fv_session=([0-9a-f]+)/)?.[1] || ''; }
   setCookie(token, life) { this.cookies.push(`fv_session=${token}; Path=/api; Max-Age=${life}; HttpOnly; SameSite=Strict${this.env.INSECURE_HTTP_FOR_TESTS ? '' : '; Secure'}`); }
   async startSession(user) {
-    const life = user.role === 'resident' ? 7 * DAY : DAY / 2;
+    const life = STAY[user.role][1];
     const token = randomHex(32);
-    await this.env.DB.batch([this.sql('DELETE FROM sessions WHERE expires_at < ?', now()), this.sql('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', await sha(token), user.id, now() + life)]);
+    await this.env.DB.batch([this.sql('DELETE FROM sessions WHERE expires_at < ?', now()), this.sql('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)', await sha(token), user.id, now() + life),
+      this.sql('DELETE FROM session_use WHERE token_hash NOT IN (SELECT token_hash FROM sessions)'), this.sql('INSERT INTO session_use (token_hash, seen_at) VALUES (?,?)', await sha(token), now())]);
     this.setCookie(token, life);
   }
   async user(passwordSet = true) {
-    const u = this.token && await this.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1', await sha(this.token), now());
+    const mark = this.token && await sha(this.token);
+    const u = mark && await this.one('SELECT u.*, s.expires_at, v.seen_at FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN session_use v ON v.token_hash = s.token_hash WHERE s.token_hash = ? AND u.active = 1', mark);
+    if (u) {
+      const clock = now() + (this.env.INSECURE_HTTP_FOR_TESTS ? Number(this.request.headers.get('X-Test-Later')) || 0 : 0); // only the tests can move the time
+      const left = () => (u.seen_at === null ? 0 : Math.max(0, Math.min(u.seen_at + STAY[u.role][0], u.expires_at) - clock));
+      u.left = left();
+      if (!u.left) {
+        await this.run('DELETE FROM sessions WHERE token_hash = ?', mark);
+        throw new Fail(401, 'Please sign in.');
+      }
+      // A request that the page makes by itself does not count as activity.
+      if (this.url.searchParams.get('quiet') !== '1' && u.seen_at < now() - 30) {
+        u.seen_at = now();
+        await this.run('UPDATE session_use SET seen_at = ? WHERE token_hash = ?', u.seen_at, mark);
+        u.left = left();
+      }
+    }
     if (!u) throw new Fail(401, 'Please sign in.');
     if (passwordSet && u.must_change) throw new Fail(403, 'Choose your own password first.');
     return u;
@@ -145,6 +187,78 @@ class Api {
     const u = await this.user();
     if (!roles.includes(u.role)) throw new Fail(403, 'Your login cannot open this.');
     return u;
+  }
+  // ---------- notices ----------
+  /** The key that proves to the push services that a tap comes from us. Made once. */
+  async pushKey() {
+    let row = await this.one('SELECT jwk FROM push_key');
+    if (!row) {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      await this.run('INSERT OR IGNORE INTO push_key (id, jwk) VALUES (1, ?)', JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey)));
+      row = await this.one('SELECT jwk FROM push_key'); // whoever comes second keeps the first key
+    }
+    const jwk = JSON.parse(row.jwk);
+    const raw = (v) => Uint8Array.from(atob(v.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    return { key: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), open: b64(new Uint8Array([4, ...raw(jwk.x), ...raw(jwk.y)])) };
+  }
+  /** Leaves a notice for each person, and taps their phones after the answer to this request has gone out. */
+  async notify(people, title, body, page) {
+    const ids = [...new Set(people)];
+    if (!ids.length) return;
+    await this.env.DB.batch(ids.map((id) => this.sql('INSERT INTO notices (user_id, title, body, page, created_at) VALUES (?,?,?,?,?)', id, title, body, page, now())));
+    this.ctx.waitUntil(this.tapPhones(ids).catch((e) => console.error('floravillas: push:', e.message)));
+  }
+  async tapPhones(ids) {
+    // Cloudflare's free plan allows 50 calls for each request, so the test site taps at most 30 phones.
+    const phones = (await this.all('SELECT p.id, p.user_id, p.address FROM push_phones p JOIN users u ON u.id = p.user_id WHERE u.active = 1')).filter((p) => ids.includes(p.user_id)).slice(0, 30);
+    if (!phones.length) return;
+    const { key, open } = await this.pushKey();
+    const words = (v) => b64(new TextEncoder().encode(JSON.stringify(v)));
+    await Promise.all(phones.map(async (p) => {
+      const claim = `${words({ typ: 'JWT', alg: 'ES256' })}.${words({ aud: new URL(p.address).origin, exp: now() + DAY / 2, sub: 'mailto:compliance@floravillas.co.za' })}`;
+      const signed = b64(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(claim))));
+      const res = await fetch(p.address, { method: 'POST', redirect: 'manual', headers: { Authorization: `vapid t=${claim}.${signed}, k=${open}`, TTL: '86400', Urgency: 'normal' } });
+      if (res.status === 404 || res.status === 410) await this.run('DELETE FROM push_phones WHERE id = ?', p.id); // the app was removed from that phone
+    }));
+  }
+  // ---------- second step ----------
+  async hasTwoStep(id) { return !!await this.one('SELECT 1 AS x FROM two_step WHERE user_id = ? AND on_at IS NOT NULL', id); }
+  async own(u) { return { ...own(u), two_step: await this.hasTwoStep(u.id) }; }
+  twoStepOff(id) { return this.env.DB.batch(['two_step', 'two_step_codes', 'two_step_waiting'].map((t) => this.sql(`DELETE FROM ${t} WHERE user_id = ?`, id))); }
+  /** Uses up a code from the app, or a recovery code. Each works once. */
+  async useCode(id, given, recovery = true) {
+    const code = typeof given === 'string' ? given.replace(/[\s-]+/g, '').toLowerCase() : '';
+    const row = await this.one('SELECT secret FROM two_step WHERE user_id = ?', id);
+    if (!row) return false;
+    if (/^\d{6}$/.test(code)) {
+      const at = Math.floor(now() / 30);
+      for (const step of [at - 1, at, at + 1]) if (await codeAt(row.secret, step) === code) return (await this.run('UPDATE two_step SET used_step = ?1 WHERE user_id = ?2 AND used_step < ?1', step, id)).meta.changes === 1;
+      return false;
+    }
+    return recovery && (await this.run('DELETE FROM two_step_codes WHERE user_id = ? AND code_hash = ?', id, await sha(code))).meta.changes === 1;
+  }
+  async checkCurrent(u, password) {
+    await this.countTry(u.login);
+    if (typeof password !== 'string' || !await check(password, u.password_hash)) throw new Fail(422, 'Your current password is not right.');
+  }
+  async signIn(u) {
+    await this.env.DB.batch([this.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, `${u.login}#code`), this.sql('UPDATE users SET last_login_at = ? WHERE id = ?', now(), u.id)]);
+    await this.startSession(u);
+    return { user: await this.own(u) };
+  }
+  async adminIds() { return (await this.all("SELECT id FROM users WHERE role = 'admin' AND active = 1")).map((u) => u.id); }
+  /** At most this many changes a minute for one person, or for one connection when nobody is signed in. */
+  async limitRate() {
+    const u = await this.user(false).catch(() => null);
+    const who = u ? `u${u.id}` : `ip${this.request.headers.get('CF-Connecting-IP') || ''}`;
+    const most = !u ? 60 : u.role === 'admin' ? 400 : 90; // an admin uploads a PDF for each unit
+    const minute = Math.floor(now() / 60);
+    const [, , r] = await this.env.DB.batch([
+      this.sql('DELETE FROM rate WHERE minute < ?', minute - 2),
+      this.sql('INSERT INTO rate (who, minute, n) VALUES (?,?,1) ON CONFLICT (who, minute) DO UPDATE SET n = n + 1', who, minute),
+      this.sql('SELECT n FROM rate WHERE who = ? AND minute = ?', who, minute),
+    ]);
+    if (r.results[0].n > most) throw new Fail(429, 'That is a lot at once. Please wait a minute and try again.');
   }
   /** Owners list their own unit. Agencies and admins can list any unit. */
   async lister() {
@@ -298,7 +412,7 @@ class Api {
     if (!this.env.SETUP_KEY) throw new Fail(503, 'Online accounts are not open yet. For help, use the email addresses below.');
     const { method } = this.request;
     const path = this.url.pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
-    const m = path.match(/^(.*\/)(\d{1,9})(\/[a-z]+)?$/);
+    const m = path.match(/^(.*\/)(\d{1,9})(\/[a-z-]+)?$/);
     const id = m ? Number(m[2]) : 0;
     const route = `${method} ${m ? `${m[1]}#${m[3] || ''}` : path}`;
     if (this.url.protocol !== 'https:' && !this.env.INSECURE_HTTP_FOR_TESTS) throw new Fail(403, 'Please use https.');
@@ -307,6 +421,7 @@ class Api {
     if (method === 'POST') {
       // Other websites cannot add this header, so they cannot act as a signed-in person.
       if (this.request.headers.get('X-FloraVillas') !== '1') throw new Fail(403, 'This request is not allowed.');
+      await this.limitRate();
       const upload = route === 'POST admin/bills/#/file';
       const photo = route === 'POST admin/meter-photo';
       const picture = route === 'POST listings/#/photo';
@@ -449,16 +564,71 @@ const routes = {
     const ok = await check(typeof input.password === 'string' ? input.password : '', u?.password_hash);
     if (!u || !ok || !u.active) throw new Fail(401, 'The login name or password is not right.');
     if (u.must_change && u.temp_expires < now()) throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
-    await a.env.DB.batch([a.sql('DELETE FROM login_attempts WHERE login = ?', login), a.sql('UPDATE users SET last_login_at = ? WHERE id = ?', now(), u.id)]);
+    await a.run('DELETE FROM login_attempts WHERE login = ?', login);
+    if (await a.hasTwoStep(u.id)) {
+      const ticket = randomHex(32);
+      await a.env.DB.batch([a.sql('DELETE FROM two_step_waiting WHERE expires_at < ?', now()), a.sql('INSERT INTO two_step_waiting (token_hash, user_id, mark, expires_at) VALUES (?,?,?,?)', await sha(ticket), u.id, await sha(u.password_hash), now() + 300)]);
+      return { ticket };
+    }
+    return a.signIn(u);
+  },
+  async 'POST login/code'(a, input) {
+    const u = await a.one('SELECT u.*, w.mark FROM two_step_waiting w JOIN users u ON u.id = w.user_id WHERE w.token_hash = ? AND w.expires_at > ? AND u.active = 1', await sha(typeof input.ticket === 'string' ? input.ticket : ''), now());
+    if (!u || u.mark !== await sha(u.password_hash)) throw new Fail(401, 'That took too long. Sign in with your password again.');
+    await a.countTry(`${u.login}#code`);
+    if (!await a.useCode(u.id, input.code)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    await a.run('DELETE FROM two_step_waiting WHERE user_id = ?', u.id);
+    return a.signIn(u);
+  },
+  async 'POST two-step/start'(a, input) {
+    const u = await a.user();
+    await a.checkCurrent(u, input.current);
+    if (await a.hasTwoStep(u.id)) throw new Fail(409, 'Two-step sign-in is already on.');
+    await a.twoStepOff(u.id);
+    const secret = newSecret();
+    await a.env.DB.batch([a.sql('INSERT INTO two_step (user_id, secret, used_step) VALUES (?,?,0)', u.id, secret), a.sql('DELETE FROM login_attempts WHERE login = ?', u.login)]);
+    return { secret, link: `otpauth://totp/${encodeURIComponent(`Flora Villas:${u.login}`)}?secret=${secret}&issuer=Flora%20Villas` };
+  },
+  async 'POST two-step/on'(a, input) {
+    const u = await a.user();
+    await a.countTry(`${u.login}#code`);
+    if (await a.hasTwoStep(u.id)) throw new Fail(409, 'Two-step sign-in is already on.');
+    if (!await a.useCode(u.id, input.code, false)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    const codes = Array.from({ length: 8 }, tempPassword);
+    await a.env.DB.batch([
+      a.sql('UPDATE two_step SET on_at = ? WHERE user_id = ?', now(), u.id),
+      ...await Promise.all(codes.map(async (c) => a.sql('INSERT INTO two_step_codes (user_id, code_hash) VALUES (?,?)', u.id, await sha(c.replaceAll('-', ''))))),
+      a.sql('DELETE FROM sessions WHERE user_id = ?', u.id), // other devices need the code too
+      a.sql('DELETE FROM login_attempts WHERE login = ?', `${u.login}#code`), a.audit(u.id, 'two_step_on', u.id),
+    ]);
     await a.startSession(u);
-    return { user: own(u) };
+    return { codes };
+  },
+  async 'POST two-step/off'(a, input) {
+    const u = await a.user();
+    await a.checkCurrent(u, input.current);
+    await a.countTry(`${u.login}#code`);
+    if (!await a.useCode(u.id, input.code)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    await a.twoStepOff(u.id);
+    await a.env.DB.batch([a.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, `${u.login}#code`), a.audit(u.id, 'two_step_off', u.id)]);
+    return { ok: true };
+  },
+  // For someone who lost their phone and their recovery codes.
+  async 'POST admin/people/#/two-step-off'(a, input, id) {
+    const admin = await a.admin();
+    const u = await a.find('users', id, 'That person was not found.');
+    if (id === admin.id) throw new Fail(422, 'Turn off your own two-step sign-in on your account page.');
+    await a.twoStepOff(u.id);
+    await a.env.DB.batch([a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM login_attempts WHERE login = ?', `${u.login}#code`), a.audit(admin.id, 'two_step_off', id)]);
+    await a.notify([id], 'Two-step sign-in is off', 'The office turned it off. If you did not ask for this, tell the office.', 'account.html#more');
+    return { ok: true };
   },
   async 'POST logout'(a) {
     await a.run('DELETE FROM sessions WHERE token_hash = ?', await sha(a.token));
     a.setCookie('', 0);
     return { ok: true };
   },
-  async 'GET me'(a) { return { user: own(await a.user(false)) }; },
+  async 'GET me'(a) { const u = await a.user(false); return { user: await a.own(u), left: u.left }; },
   async 'POST password'(a, input) {
     const u = await a.user(false);
     if (!u.must_change) {
@@ -472,7 +642,7 @@ const routes = {
       a.sql('DELETE FROM sessions WHERE user_id = ?', u.id), a.sql('DELETE FROM login_attempts WHERE login = ?', u.login), a.audit(u.id, 'password_changed', u.id),
     ]);
     await a.startSession(u);
-    return { user: { ...own(u), must_change: false } };
+    return { user: { ...await a.own(u), must_change: false } };
   },
   async 'POST details'(a, input) {
     const u = await a.user();
@@ -481,6 +651,7 @@ const routes = {
       const note = text(input, 'note', 'What is wrong', 1000);
       if ((await a.one('SELECT COUNT(*) AS n FROM corrections WHERE user_id = ? AND done_at IS NULL', u.id)).n >= 5) throw new Fail(429, 'You already have open requests. The office will get to them.');
       await a.run('INSERT INTO corrections (user_id, note, created_at) VALUES (?,?,?)', u.id, note, now());
+      await a.notify(await a.adminIds(), 'Details to fix', `${u.first_name} ${u.last_name} says that something is wrong.`, 'admin.html');
     }
     return { ok: true };
   },
@@ -488,7 +659,7 @@ const routes = {
   // ---------- admin: people ----------
   async 'GET admin/people'(a) {
     const viewer = await a.only('admin', 'shareholder');
-    const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
+    const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at, (SELECT COUNT(*) FROM two_step t WHERE t.user_id = users.id AND t.on_at IS NOT NULL) AS two_step FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
     return {
       people: people.map((p) => hideContacts({ ...p, last_login_at: stamp(p.last_login_at), details_confirmed_at: stamp(p.details_confirmed_at) }, viewer)),
       corrections: viewer.role !== 'admin' ? [] : (await a.all('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')).map((c) => ({ ...c, created_at: stamp(c.created_at) })),
@@ -532,13 +703,10 @@ const routes = {
     const admin = await a.admin();
     const u = await a.find('users', id, 'That person was not found.');
     if (id === admin.id) throw new Fail(422, 'Change your own password on your account page.');
-    const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
-    const picks = [];
-    while (picks.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) picks.push(letters[n % 31]); }
-    const temp = picks.join('').replace(/(.{4})(?=.)/g, '$1-');
+    const temp = tempPassword();
     await a.env.DB.batch([
       a.sql('UPDATE users SET password_hash = ?, must_change = 1, temp_expires = ? WHERE id = ?', await hashTemp(temp), now() + TEMP_DAYS * DAY, id),
-      a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, u.email ?? u.login), a.audit(admin.id, 'password_reset', id),
+      a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM push_phones WHERE user_id = ?', id), a.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, u.email ?? u.login), a.audit(admin.id, 'password_reset', id),
     ]);
     return { slips: [{ name: `${u.first_name} ${u.last_name}`, unit: u.unit, login: u.login, password: temp, days: TEMP_DAYS }] };
   },
@@ -547,7 +715,7 @@ const routes = {
     await a.find('users', id, 'That person was not found.');
     if (id === admin.id) throw new Fail(422, 'You cannot switch off your own login.');
     const active = input.active === true;
-    await a.env.DB.batch([a.sql('UPDATE users SET active = ? WHERE id = ?', Number(active), id), a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.audit(admin.id, active ? 'login_on' : 'login_off', id)]);
+    await a.env.DB.batch([a.sql('UPDATE users SET active = ? WHERE id = ?', Number(active), id), a.sql('DELETE FROM sessions WHERE user_id = ?', id), a.sql('DELETE FROM push_phones WHERE user_id = ?', id), a.audit(admin.id, active ? 'login_on' : 'login_off', id)]);
     return { ok: true };
   },
   async 'POST admin/corrections/#'(a, input, id) {
@@ -597,6 +765,7 @@ const routes = {
       statements.push(a.sql('INSERT INTO bills (user_id, unit, title, period, amount_cents, due_on, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)', to.id, to.unit, title, period, amount, due, admin.id, now()), a.audit(admin.id, 'bill_sent', to.id, `${title} ${period}, ${amount} cents`));
       return { who, user: to.id };
     });
+    await a.notify(sent.map((s) => s.user), 'A new bill is ready', `${title} for ${monthWords(period)}.`, 'account.html#bills-title');
     const ids = new Map((await a.all('SELECT id, user_id FROM bills WHERE period = ? AND title = ?', period, title)).map((b) => [b.user_id, b.id]));
     return { sent: sent.map((s) => ({ who: s.who, id: ids.get(s.user) })) };
   },
@@ -768,6 +937,7 @@ const routes = {
     const made = await a.run(`INSERT INTO moves (${Object.keys(row).join(', ')}) SELECT ${Object.keys(row).map(() => '?').join(',')} WHERE NOT EXISTS (SELECT 1 FROM moves WHERE user_id = ? AND kind = ? AND move_on = ? AND status IN ('waiting','approved'))`, ...Object.values(row), u.id, kind, on);
     if (!made.meta.changes) throw new Fail(409, 'You already sent this form for that day.');
     await a.audit(u.id, 'move_sent', u.id, `move ${made.meta.last_row_id}, ${kind} on ${on}`).run();
+    await a.notify(await a.adminIds(), 'A move is waiting', `Unit ${u.unit}, on ${on}.`, 'admin-moves.html');
     return { id: made.meta.last_row_id };
   },
   async 'POST moves/#/cancel'(a, input, id) {
@@ -791,6 +961,7 @@ const routes = {
     const done = await a.run("UPDATE moves SET status = ?, office_note = ?, owner_agreed = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status IN ('waiting','approved')", approve ? 'approved' : 'declined', note, Number(agreed), admin.id, now(), id);
     if (!done.meta.changes) throw new Fail(409, 'This move was already declined or cancelled.');
     await a.audit(admin.id, approve ? 'move_approved' : 'move_declined', m.user_id, `move ${id}`).run();
+    await a.notify([m.user_id], approve ? 'Your move is approved' : 'Your move was declined', note ?? `The move on ${m.move_on}.`, 'moving.html');
     return { ok: true };
   },
 
@@ -817,6 +988,7 @@ const routes = {
     Object.assign(row, { user_id: u.id, status: u.role === 'admin' ? 'live' : 'waiting', expires_on: inDays(LISTING_DAYS), created_at: now() });
     const made = await a.run(`INSERT INTO listings (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(',')})`, ...Object.values(row));
     await a.audit(u.id, 'listing_added', u.id, `listing ${made.meta.last_row_id}, unit ${row.unit}, ${row.deal}`).run();
+    if (u.role !== 'admin') await a.notify(await a.adminIds(), 'A listing is waiting', `Unit ${row.unit}, ${row.deal === 'rent' ? 'to rent' : 'for sale'}.`, 'admin-listings.html');
     return { id: made.meta.last_row_id };
   },
   // A change by anyone but an admin has to be approved again.
@@ -873,16 +1045,68 @@ const routes = {
     const approve = input.approve === true;
     const note = text(input, 'note', 'Reason', 500, !approve);
     await a.env.DB.batch([a.sql('UPDATE listings SET status = ?, office_note = ?, expires_on = ? WHERE id = ?', approve ? 'live' : 'declined', note, inDays(LISTING_DAYS), id), a.audit(admin.id, approve ? 'listing_approved' : 'listing_declined', l.user_id, `listing ${id}`)]);
+    if (l.user_id !== admin.id) await a.notify([l.user_id], approve ? 'Your listing is on the website' : 'Your listing is not on the website', note ?? `Unit ${l.unit}.`, 'listings.html');
     return { ok: true };
+  },
+
+  // ---------- notices and push ----------
+  async 'GET push/key'(a) { await a.user(); return { key: (await a.pushKey()).open }; },
+  async 'POST push/subscribe'(a, input) {
+    const u = await a.user();
+    const address = typeof input.address === 'string' ? input.address.trim() : '';
+    // Only the push services of the browsers. Anything else could be used to make this server call other machines.
+    const ok = /^https:\/\/(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)+notify\.windows\.com)\/[\x21-\x7e]+$/.test(address) || (a.env.INSECURE_HTTP_FOR_TESTS && /^http:\/\/127\.0\.0\.1:\d+\/[a-z0-9/-]+$/.test(address));
+    if (!ok || address.length > 500) throw new Fail(422, 'This phone or browser cannot get notifications from us.');
+    const mark = await sha(address);
+    await a.env.DB.batch([
+      a.sql('DELETE FROM push_phones WHERE mark = ?', mark), // a phone belongs to whoever signed in on it last
+      a.sql('INSERT INTO push_phones (user_id, mark, address, created_at) VALUES (?,?,?,?)', u.id, mark, address, now()),
+      a.sql('DELETE FROM push_phones WHERE user_id = ?1 AND id NOT IN (SELECT id FROM push_phones WHERE user_id = ?1 ORDER BY id DESC LIMIT 5)', u.id),
+    ]);
+    return { ok: true };
+  },
+  async 'POST push/unsubscribe'(a, input) {
+    const u = await a.user(false);
+    await a.run('DELETE FROM push_phones WHERE user_id = ? AND mark = ?', u.id, await sha(typeof input.address === 'string' ? input.address.trim() : ''));
+    return { ok: true };
+  },
+  async 'GET notices'(a) {
+    const u = await a.user();
+    return { notices: (await a.all('SELECT * FROM notices WHERE user_id = ? ORDER BY id DESC LIMIT 20', u.id)).map((n) => ({ id: n.id, title: n.title, body: n.body, page: n.page, at: stamp(n.created_at), seen: n.seen_at !== null })) };
+  },
+  async 'POST notices/seen'(a) {
+    const u = await a.user();
+    await a.env.DB.batch([a.sql('UPDATE notices SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL', now(), u.id), a.sql('DELETE FROM notices WHERE created_at < ?', now() - 365 * DAY)]);
+    return { ok: true };
+  },
+  async 'GET admin/messages'(a) {
+    await a.admin();
+    return { messages: (await a.all('SELECT id, title, body, audience, sent, created_at FROM messages ORDER BY id DESC LIMIT 50')).map((m) => ({ ...m, created_at: stamp(m.created_at) })) };
+  },
+  async 'POST admin/messages'(a, input) {
+    const admin = await a.admin();
+    const title = text(input, 'title', 'Title', 80);
+    const body = text(input, 'body', 'Message', 600);
+    const to = choice(input, 'to', 'Who gets it', ['everyone', 'owners', 'tenants', 'unit'], '');
+    const unit = to === 'unit' ? unitNumber(input.unit) : null;
+    const audience = unit === null ? to : `unit ${unit}`;
+    const people = (await a.everyone()).filter((u) => u.active && u.unit && (to === 'everyone' || (to === 'unit' ? u.unit === unit : u.relation === to.slice(0, -1))));
+    if (!people.length) throw new Fail(422, 'Nobody with a login matches that.');
+    // One statement checks and saves, so that two quick taps cannot send it twice.
+    const made = await a.run('INSERT INTO messages (title, body, audience, sent, created_by, created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS (SELECT 1 FROM messages WHERE title = ?1 AND body = ?2 AND audience = ?3 AND created_at > ?6 - 600)', title, body, audience, people.length, admin.id, now());
+    if (!made.meta.changes) throw new Fail(409, 'You sent the same message a moment ago.');
+    await a.notify(people.map((u) => u.id), title, body, 'account.html');
+    await a.audit(admin.id, 'message_sent', null, `${audience}, ${people.length} people: ${title}`).run();
+    return { sent: people.length };
   },
 };
 
 const banner = '<p style="margin:0;padding:.5rem 1.25rem;background:#152736;color:#fff;text-align:center;font-size:.9375rem">Test site. Use made-up details only. The live site is floravillas.co.za.</p>';
 
-const respond = async (request, env) => {
+const respond = async (request, env, ctx) => {
   const url = new URL(request.url);
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-    const api = new Api(request, env);
+    const api = new Api(request, env, ctx);
     let res;
     try { res = await api.handle(); } catch (e) {
       if (e instanceof Fail) res = json(e.status, { error: e.message, ...e.extra });
@@ -904,6 +1128,9 @@ const respond = async (request, env) => {
   const page = new Response(res.body, res);
   page.headers.set('X-Robots-Tag', 'noindex, nofollow');
   page.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  page.headers.set('Strict-Transport-Security', 'max-age=15552000');
+  page.headers.set('Permissions-Policy', 'geolocation=(), microphone=(), payment=(), usb=()');
+  page.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   page.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   if (!/text\/html/.test(page.headers.get('Content-Type') || '')) return page;
   return new HTMLRewriter().on('body', { element(e) { e.prepend(banner, { html: true }); } }).transform(page);

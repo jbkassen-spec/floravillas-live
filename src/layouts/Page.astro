@@ -1,4 +1,5 @@
 ---
+import { createHash } from 'node:crypto';
 import Logo from '../components/Logo.astro';
 import Email from '../components/Email.astro';
 import Photo from '../components/Photo.astro';
@@ -12,7 +13,7 @@ const menu = [['./#about', 'About'], ['./#shared', 'Shared areas'], ['./#locatio
 const nav = [['units.html', 'Units for sale'], ['to-rent.html', 'To rent'], ['./#about', 'About'], ['florida-roodepoort.html', 'Living in Florida'], ['buying-an-apartment.html', 'Buying guide'], ['contact.html', 'Contact']];
 // Signed-in pages have their own menu. The server decides what each login may open; "reader" only keeps the menu short for the meter reader.
 const portals = {
-  staff: [['admin-overview.html', 'Overview'], ['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters', true], ['admin-report.html', 'Meter report'], ['admin-moves.html', 'Moves'], ['admin-listings.html', 'Listings'], ['account.html', 'My account', true]],
+  staff: [['admin-overview.html', 'Overview'], ['admin.html', 'Residents'], ['admin-bills.html', 'Bills'], ['admin-meters.html', 'Meters', true], ['admin-report.html', 'Report'], ['admin-moves.html', 'Moves'], ['admin-listings.html', 'Listings'], ['admin-messages.html', 'Messages'], ['account.html', 'My account', true]],
   resident: [['account.html', 'Home'], ['account.html#bills-title', 'Bills', false], ['account.html#meters-title', 'Meters', false], ['moving.html', 'Moving', false]],
 };
 const icons = ['M4 11l8-7 8 7v9H4zM10 20v-6h4v6', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 12l4-4', 'M2 7h12v9H2zM14 10h4l4 4v2h-8M5 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M5 7h14M5 12h14M5 17h14'];
@@ -27,11 +28,20 @@ const graph = live ? [
     itemListElement: [['Flora Villas', './'], ...crumbs].map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url(path) })),
   }] : []),
 ] : [];
+const boot = `try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}
+  if(/FloraVillasApp/.test(navigator.userAgent)||navigator.standalone||matchMedia('(display-mode: standalone)').matches){document.documentElement.classList.add('in-app');document.querySelector('meta[name=viewport]').content+=', maximum-scale=1, user-scalable=no'}
+  try{document.documentElement.dataset.text=localStorage.getItem('fv-text')||''}catch{}`;
+// Only our own scripts may run, and this one small script by its fingerprint. Nothing can be loaded from or sent to another site, except the map.
+const policy = [
+  "default-src 'none'", `script-src 'self' 'sha256-${createHash('sha256').update(boot).digest('base64')}'`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'",
+  "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'", 'frame-src https://www.google.com https://maps.google.com', "base-uri 'none'", "form-action 'self'",
+].join('; ');
 ---
 <!DOCTYPE html>
 <html lang="en-ZA">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content={policy} />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>{title}</title>
   <meta name="claude:search" content={description} />
@@ -58,9 +68,7 @@ const graph = live ? [
   {app && <meta name="apple-mobile-web-app-capable" content="yes" />}
   <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
-  <script is:inline>try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}
-  if(/FloraVillasApp/.test(navigator.userAgent)||navigator.standalone||matchMedia('(display-mode: standalone)').matches){document.documentElement.classList.add('in-app');document.querySelector('meta[name=viewport]').content+=', maximum-scale=1, user-scalable=no'}
-  try{document.documentElement.dataset.text=localStorage.getItem('fv-text')||''}catch{}</script>
+  <script is:inline set:html={boot} />
   {graph.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')} />}
 </head>
 <body data-portal={portal}>

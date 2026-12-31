@@ -163,6 +163,9 @@ function listingRoutes(string $route, int $id, array $in): void
             $new = (int) db()->lastInsertId();
             audit((int) $u['id'], 'listing_added', (int) $u['id'], "listing $new, unit {$row['unit']}, {$row['deal']}");
             commit();
+            if ($u['role'] !== 'admin') {
+                notify(adminIds(), 'A listing is waiting', "Unit {$row['unit']}, " . ($row['deal'] === 'rent' ? 'to rent.' : 'for sale.'), 'admin-listings.html');
+            }
             send(200, ['id' => $new]);
 
         case 'POST listings/#':
@@ -233,6 +236,9 @@ function listingRoutes(string $route, int $id, array $in): void
             $note = text($in, 'note', 'Reason', 500, !$approve);
             q('UPDATE listings SET status = ?, office_note = ?, expires_on = ? WHERE id = ?', [$approve ? 'live' : 'declined', $note, inDays(LISTING_DAYS), $id]);
             audit((int) $admin['id'], $approve ? 'listing_approved' : 'listing_declined', (int) $l['user_id'], "listing $id");
+            if ((int) $l['user_id'] !== (int) $admin['id']) {
+                notify([$l['user_id']], $approve ? 'Your listing is on the website' : 'Your listing is not on the website', $note ?? "Unit {$l['unit']}.", 'listings.html');
+            }
             send(200, ['ok' => true]);
     }
 }

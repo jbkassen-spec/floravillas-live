@@ -177,9 +177,82 @@ CREATE TABLE IF NOT EXISTS listing_photos (
   FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
 );
 
+-- How many changes each person or connection sent in a minute.
+CREATE TABLE IF NOT EXISTS rate (
+  who TEXT NOT NULL,
+  minute INTEGER NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (who, minute)
+);
+
+-- Notices to people. "page" is where a tap on the notice goes.
+CREATE TABLE IF NOT EXISTS notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  page TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  seen_at TEXT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Phones that want a tap when there is a new notice. "mark" is a fingerprint of the address.
+CREATE TABLE IF NOT EXISTS push_phones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  mark TEXT NOT NULL UNIQUE,
+  address TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- What the office sent to many people at once.
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  sent INTEGER NOT NULL,
+  created_by INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- When each session was last used.
+CREATE TABLE IF NOT EXISTS session_use (
+  token_hash TEXT PRIMARY KEY,
+  seen_at TEXT NOT NULL
+);
+
+-- The second step at sign-in: the key shared with the person's authenticator app. It is on once on_at is set.
+CREATE TABLE IF NOT EXISTS two_step (
+  user_id INTEGER PRIMARY KEY,
+  secret TEXT NOT NULL,
+  used_step INTEGER NOT NULL,
+  on_at TEXT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS two_step_codes (
+  user_id INTEGER NOT NULL,
+  code_hash TEXT NOT NULL,
+  PRIMARY KEY (user_id, code_hash),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- People who gave the right password and still have to give a code.
+CREATE TABLE IF NOT EXISTS two_step_waiting (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  mark TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS users_unit ON users (unit);
 CREATE INDEX IF NOT EXISTS login_attempts_login_at ON login_attempts (login, at);
 CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);
 CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at);
 CREATE INDEX IF NOT EXISTS bills_period ON bills (period);
 CREATE INDEX IF NOT EXISTS moves_move_on ON moves (move_on);
+CREATE INDEX IF NOT EXISTS notices_user ON notices (user_id);

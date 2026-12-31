@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import units from '../src/data/units.json' with { type: 'json' };
@@ -11,7 +12,7 @@ import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 const dist = new URL('../dist/', import.meta.url);
 const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
 // Private pages: never indexed, never in the sitemap.
-const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'listing.html', 'app.html', 'setup.html'];
+const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'admin-messages.html', 'listing.html', 'app.html', 'setup.html'];
 const read = (f) => readFileSync(new URL(f, dist), 'utf8');
 
 test('every local link, image, script and style exists and is relative', () => {
@@ -189,4 +190,19 @@ test('the dock has the same five places on every resident page, and only the app
     assert.deepEqual([...dock.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['account.html', 'account.html#bills-title', 'account.html#meters-title', 'moving.html', 'account.html#more'], page);
   }
   for (const page of pages) assert.ok(!/name="viewport" content="[^"]*(user-scalable|maximum-scale)/.test(read(page)), page);
+});
+
+test('every page allows only our own scripts, and what is sent to browsers holds no secrets', () => {
+  for (const page of pages) {
+    const html = read(page);
+    const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] || '';
+    assert.match(policy, /default-src 'none'/, page);
+    assert.ok(!/script-src[^;]*unsafe/.test(policy), page);
+    assert.ok(!/ on[a-z]+="/.test(html), `${page} has code in an attribute`);
+    // One inline script, and its fingerprint is in the policy.
+    const inline = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map((m) => m[1]);
+    assert.equal(inline.length, 1, page);
+    assert.ok(policy.includes(createHash('sha256').update(inline[0]).digest('base64')), page);
+  }
+  for (const file of readdirSync(dist).filter((f) => /\.(js|html|webmanifest)$/.test(f))) assert.ok(!/(BEGIN [A-Z ]*PRIVATE KEY|password_hash|setup_key|eval\(|innerHTML)/.test(read(file)), file);
 });

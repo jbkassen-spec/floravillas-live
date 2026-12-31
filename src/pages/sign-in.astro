@@ -6,12 +6,21 @@ import Email from '../components/Email.astro';
   <section class="wrap block first sheet signin">
     <h1>Residents</h1>
     <p>Sign in with the login name and password you were given.</p>
+    <p id="was-away" class="notice" role="status" hidden>You were signed out because nothing happened for a while. Sign in to carry on.</p>
     <form id="signin" class="form" novalidate>
       <label for="login">Login name or email</label>
       <input id="login" name="login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required />
       <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required />
       <button class="button" type="submit">Sign in</button>
+      <p class="message" role="status"></p>
+    </form>
+    <form id="second" class="form" novalidate hidden>
+      <h2>One more step</h2>
+      <p>Open your authenticator app and type the 6-digit code for Flora Villas. Lost your phone? Type a recovery code instead.</p>
+      <label for="code">Code</label>
+      <input id="code" name="code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="20" required />
+      <button class="button" type="submit">Continue</button>
       <p class="message" role="status"></p>
     </form>
     <p class="muted note">The <a href="privacy.html#accounts">privacy policy</a> explains what we keep about you and who can see it.</p>
