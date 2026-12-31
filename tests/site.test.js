@@ -212,3 +212,10 @@ test('only the "me" answer is read as the signed-in person, not "meters" or "mes
   const me = new RegExp(source);
   assert.deepEqual(['me', 'me?quiet=1', 'meters', 'messages'].map((path) => me.test(path)), [true, true, false, false]);
 });
+
+test('the site names the Android app and its key, so that the app opens without an address bar', () => {
+  const [{ relation, target }] = JSON.parse(read('.well-known/assetlinks.json'));
+  assert.deepEqual(relation, ['delegate_permission/common.handle_all_urls']);
+  assert.equal(target.package_name, 'za.co.floravillas.app');
+  for (const key of target.sha256_cert_fingerprints) assert.match(key, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
