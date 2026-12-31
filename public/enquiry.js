@@ -14,7 +14,7 @@
       const res = await fetch('api/enquiries', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-FloraVillas': '1' }, body: JSON.stringify(Object.fromEntries(new FormData(form))), signal: AbortSignal.timeout(30000) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || '');
-      window.dataLayer?.push({ event: 'enquiry' }); // counts the question, without who asked or what
+      window.gtag?.('event', 'enquiry'); // counts the question, without who asked or what
       form.replaceChildren(Object.assign(document.createElement('p'), { className: 'lead', textContent: 'Thank you. We have your question, and someone will call you back.', tabIndex: -1 }));
       form.firstChild.focus();
     } catch (err) {
