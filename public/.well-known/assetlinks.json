@@ -4,7 +4,7 @@
     "target": {
       "namespace": "android_app",
       "package_name": "za.co.floravillas.app",
-      "sha256_cert_fingerprints": ["AA:D7:96:57:92:75:89:2C:00:CD:36:35:42:FA:8A:51:AB:AF:39:17:45:C0:3D:1B:93:0E:C6:11:28:DD:56:C0"]
+      "sha256_cert_fingerprints": ["AA:D7:96:57:92:75:89:2C:00:CD:36:35:42:FA:8A:51:AB:AF:39:17:45:C0:3D:1B:93:0E:C6:11:28:DD:56:C0", "AC:50:D9:33:91:12:D3:3C:82:DD:9F:99:4E:7C:D6:0F:E1:0B:0A:6A:F8:D8:28:41:0D:B0:CC:B2:DB:B0:6A:37"]
     }
   }
 ]
