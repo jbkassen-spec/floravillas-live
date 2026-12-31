@@ -104,6 +104,9 @@ function photoRoutes(string $route, int $id, array $in): void
             if (!$allowed) {
                 throw new Fail(404, 'That photo was not found.');
             }
+            if ($u['unit'] !== $p['unit']) {
+                auditView($u, "the photo of reading $id");
+            }
             $file = filesDir() . '/' . $p['file'];
             if (!is_file($file)) {
                 throw new RuntimeException("Photo missing for reading $id");

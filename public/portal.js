@@ -4,7 +4,7 @@
   const inApp = document.documentElement.classList.contains('in-app');
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
-    node.append(...children.filter((c) => c !== null && c !== undefined && c !== ''));
+    node.append(...children.filter((c) => c !== null && c !== undefined && c !== '' && c !== false));
     return node;
   };
 
@@ -67,7 +67,10 @@
       throw Object.assign(new Error(body === undefined ? 'We could not reach the server. Check your connection and try again.' : 'We could not reach the server. Reload the page to see whether it was saved before you try again.'), { status: 0 });
     }
     if (res.ok && !path.includes('quiet=1')) used = Date.now();
-    if (path.startsWith('me') && res.ok) watch(data.left);
+    if (path.startsWith('me') && res.ok) {
+      watch(data.left);
+      if (data.user.needs_two_step && !$('two-step')) location.replace('account.html');
+    }
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status, lines: data.lines });
     return data;
   };
@@ -109,11 +112,6 @@
   const homes = inApp ? { agent: ['listings.html', 'Your listings'] } : { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
   /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
   const staff = document.body.dataset.portal === 'staff' ? api('me').then(({ user }) => { document.body.dataset.role = user.role; return user; }) : null;
-  staff?.then((user) => {
-    if (user.role !== 'admin' || user.two_step) return;
-    const p = el('p', { className: 'notice', textContent: 'Your login can see everyone’s details. Protect it with ' }, el('a', { href: 'account.html#two-step', textContent: 'two-step sign-in' }), '.');
-    document.querySelector('main .sheet')?.prepend(p);
-  });
   staff?.catch(() => {}); // each page reports the problem itself
   const same = (f) => { if (f.password !== f.again) throw new Error('The two new passwords are not the same.'); };
   const toSignIn = () => location.replace('sign-in.html');
@@ -174,7 +172,7 @@
   };
 
   // ---------- sign in ----------
-  const goHome = (user) => location.assign(homes[user.role] && !user.must_change ? homes[user.role][0] : 'account.html');
+  const goHome = (user) => location.assign(homes[user.role] && !user.must_change && !user.needs_two_step ? homes[user.role][0] : 'account.html');
   let ticket;
   if ($('signin')) $('was-away').hidden = location.hash !== '#away';
   onSubmit($('signin'), async (f) => {
@@ -215,6 +213,9 @@
     $('new-password').hidden = !user.must_change;
     $('home').hidden = user.must_change;
     if (user.must_change) return $('new1').focus();
+    document.body.toggleAttribute('data-second', user.needs_two_step);
+    $('must-second').hidden = !user.needs_two_step;
+    if (user.needs_two_step) return showTwoStep(user);
     $('hello').textContent = `Hello, ${user.first_name}`;
     $('hello-unit').textContent = user.unit ? `Unit ${user.unit}` : '';
     document.body.dataset.role = user.role;
@@ -281,7 +282,10 @@
       $('ts-codes').focus();
     };
     $('two-step-off').onsent = async (f) => { await api('two-step/off', { current: f.current, code: f.code }); on = false; show(''); };
-    $('ts-done').onclick = () => { $('ts-codes').querySelector('ul').replaceChildren(); show(''); };
+    $('ts-done').onclick = () => {
+      $('ts-codes').querySelector('ul').replaceChildren();
+      if (user.needs_two_step) location.assign(homes[user.role]?.[0] || 'account.html'); else show('');
+    };
     show('');
   };
   for (const id of ['two-step-start', 'two-step-on', 'two-step-off']) onSubmit($(id), (f) => $(id).onsent(f));
@@ -812,6 +816,30 @@
       fill('past', listings.filter((l) => l.status !== 'waiting' && !on(l)), 'Nothing here yet.');
     };
     staff.then(() => load()).catch(adminOnly);
+  }
+
+  // ---------- admin: activity ----------
+  if ($('admin-log')) {
+    const words = {
+      signed_in: 'signed in', signed_out: 'signed out', sign_in_failed: 'Wrong password', sign_in_blocked: 'Too many wrong tries, blocked for a while', code_failed: 'Wrong sign-in code', viewed: 'looked at',
+      login_created: 'made a login', details_changed: 'changed details', password_reset: 'gave a new password', password_changed: 'changed the password', login_on: 'switched a login on', login_off: 'switched a login off',
+      two_step_on: 'turned on two-step sign-in', two_step_off: 'turned off two-step sign-in', bill_sent: 'sent a bill', bill_file: 'added a PDF', bill_paid: 'marked a bill as paid', bill_unpaid: 'marked a bill as unpaid', bill_withdrawn: 'withdrew a bill',
+      message_sent: 'sent a message', report_downloaded: 'downloaded the meter report', first_admin: 'First admin made',
+    };
+    const failed = ['sign_in_failed', 'sign_in_blocked', 'code_failed'];
+    let log = [];
+    const when = (at) => new Date(`${at.replace(' ', 'T')}Z`).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const list = () => {
+      const find = $('find').value.trim().toLowerCase();
+      const line = (r) => [r.by, words[r.action] || r.action.replaceAll('_', ' ')].filter(Boolean).join(' ') + (r.action === 'viewed' ? ` ${r.detail}` : '');
+      const shown = log.filter((r) => (!$('trouble').checked || failed.includes(r.action)) && (!find || `${line(r)} ${r.about || ''} ${r.detail}`.toLowerCase().includes(find)));
+      $('log').replaceChildren(...(shown.length ? shown.map((r) => el('li', {},
+        el('div', {}, el('h3', { textContent: line(r) }), r.about && el('p', { textContent: `About ${r.about}` })),
+        el('div', {}, el('p', { textContent: when(r.at) }), r.action !== 'viewed' && r.detail && el('p', { className: 'muted', textContent: r.detail })))) : [el('li', { textContent: 'Nothing here.' })]));
+    };
+    $('find').addEventListener('input', list);
+    $('trouble').addEventListener('change', list);
+    staff.then(() => api('admin/log')).then((r) => { log = r.log; list(); $('loading').hidden = true; $('page').hidden = false; }).catch(adminOnly);
   }
 
   // ---------- admin: messages ----------

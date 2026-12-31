@@ -1,0 +1,17 @@
+---
+import { file } from '../data/files.js';
+import Page from '../layouts/Page.astro';
+---
+<Page cover="b01" portal="staff" title="Activity, Flora Villas admin" description="Admin page with sign-ins and changes at Flora Villas." noindex>
+  <section class="wrap block first sheet account" id="admin-log">
+    <p class="muted" id="loading">Loading the activity.</p>
+    <div id="page" hidden>
+      <h1>Activity</h1>
+      <p class="lead">Who signed in, who tried and failed, who looked at other people’s details and who changed something. The last 300 entries.</p>
+      <div class="tools"><label for="find">Find</label><input id="find" type="search" placeholder="Name or action" autocomplete="off" /></div>
+      <label class="tick"><input type="checkbox" id="trouble" /> Only failed sign-ins</label>
+      <ul id="log" class="people"></ul>
+    </div>
+  </section>
+  <script is:inline src={file('portal.js')} defer></script>
+</Page>

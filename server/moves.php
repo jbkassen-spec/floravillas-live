@@ -100,6 +100,7 @@ function moveRoutes(string $route, int $id, array $in): void
 
         case 'GET admin/moves':
             $viewer = requireRole('admin', 'shareholder');
+            auditView($viewer, 'all moving forms');
             $rows = q("SELECT m.*, u.first_name, u.last_name FROM moves m JOIN users u ON u.id = m.user_id ORDER BY m.move_on DESC, m.start_at DESC LIMIT 300")->fetchAll();
             send(200, ['moves' => array_map(fn ($m) => hideContacts(moveRow($m) + ['name' => "{$m['first_name']} {$m['last_name']}"], $viewer), $rows)]);
 

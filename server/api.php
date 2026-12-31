@@ -5,6 +5,15 @@ declare(strict_types=1);
 // Admins create all accounts. There is no sign-up.
 
 ini_set('display_errors', '0');
+// Errors go to the private folder, never to a file next to the website.
+if (is_dir(dirname(__DIR__) . '/floravillas-private') && empty(config()['insecure_http_for_tests'])) {
+    $log = dirname(__DIR__) . '/floravillas-private/errors.log';
+    if (is_file($log) && filesize($log) > 1000000) {
+        rename($log, "$log.old");
+    }
+    ini_set('log_errors', '1');
+    ini_set('error_log', $log);
+}
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -44,7 +53,9 @@ set_exception_handler(function (Throwable $e): void {
     if ($e instanceof Fail) {
         send($e->status, ['error' => $e->getMessage()] + $e->extra);
     }
-    error_log('floravillas: ' . get_class($e) . ': ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
+    // A database message can hold someone's details, so only its code is kept.
+    $what = $e instanceof PDOException ? 'code ' . $e->getCode() : $e->getMessage();
+    error_log('floravillas: ' . get_class($e) . ": $what at " . basename($e->getFile()) . ':' . $e->getLine());
     send(500, ['error' => 'Something went wrong on our side. Please try again.']);
 });
 
@@ -165,6 +176,14 @@ function q(string $sql, array $args = []): PDOStatement
 function at(int $offset = 0): string
 {
     return gmdate('Y-m-d H:i:s', time() + $offset);
+}
+
+/** Notes that someone from the office looked at other people's details. The same page counts once an hour. */
+function auditView(array $viewer, string $what, ?int $target = null): void
+{
+    if (!q("SELECT 1 FROM audit_log WHERE actor_id = ? AND action = 'viewed' AND detail = ? AND at > ?", [$viewer['id'], $what, at(-3600)])->fetchColumn()) {
+        audit((int) $viewer['id'], 'viewed', $target, $what);
+    }
 }
 
 function audit(?int $actor, string $action, ?int $target = null, string $detail = ''): void
@@ -303,11 +322,14 @@ function currentUser(): ?array
     return $u;
 }
 
-function requireUser(bool $passwordSet = true): array
+function requireUser(bool $passwordSet = true, bool $secondStep = true): array
 {
     $user = currentUser() ?? throw new Fail(401, 'Please sign in.');
     if ($passwordSet && $user['must_change']) {
         throw new Fail(403, 'Choose your own password first.');
+    }
+    if ($passwordSet && $secondStep && $user['role'] === 'admin' && !hasTwoStep((int) $user['id'])) {
+        throw new Fail(403, 'Admins must turn on two-step sign-in first. Open your account page.');
     }
     return $user;
 }
@@ -330,6 +352,13 @@ function countTry(string $login): void
     q('INSERT INTO login_attempts (login, ip, at) VALUES (?,?,?)', [mb_substr($login, 0, 190), $ip, at()]);
     $byLogin = (int) q('SELECT COUNT(*) FROM login_attempts WHERE login = ? AND at > ?', [mb_substr($login, 0, 190), $since])->fetchColumn();
     $byIp = (int) q('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND at > ?', [$ip, $since])->fetchColumn();
+    $today = (int) q('SELECT COUNT(*) FROM login_attempts WHERE login = ?', [mb_substr($login, 0, 190)])->fetchColumn();
+    if ($today > 30) {
+        throw new Fail(429, 'Too many wrong tries today. Try again tomorrow, or ask the office for a new password.');
+    }
+    if ($byLogin === 9) {
+        audit(null, 'sign_in_blocked', null, 'from ' . $ip);
+    }
     if ($byLogin > 8 || $byIp > 40) {
         throw new Fail(429, 'Too many tries. Please wait 15 minutes and try again.');
     }
@@ -427,7 +456,8 @@ function own(array $u): array
         'login' => $u['login'], 'first_name' => $u['first_name'], 'last_name' => $u['last_name'], 'email' => $u['email'], 'phone' => $u['phone'],
         'unit' => $u['unit'], 'relation' => $u['relation'], 'role' => $u['role'],
         'must_change' => (bool) $u['must_change'], 'details_confirmed' => $u['details_confirmed_at'] !== null,
-        'two_step' => hasTwoStep((int) $u['id']),
+        'two_step' => $on = hasTwoStep((int) $u['id']),
+        'needs_two_step' => $u['role'] === 'admin' && !$on,
     ];
 }
 
@@ -519,6 +549,8 @@ switch ($route) {
         // Always check a hash, so that the reply takes as long for unknown names.
         $ok = password_verify($password, $user['password_hash'] ?? NOBODY);
         if (!$user || !$ok || !$user['active']) {
+            // What was typed is not kept: people sometimes type their password in the wrong box.
+            audit(null, 'sign_in_failed', $user ? (int) $user['id'] : null, 'from ' . ($_SERVER['REMOTE_ADDR'] ?? ''));
             throw new Fail(401, 'The login name or password is not right.');
         }
         if ($user['must_change'] && $user['temp_expires'] < at()) {
@@ -534,6 +566,9 @@ switch ($route) {
         signIn($user);
 
     case 'POST logout':
+        if ($user = currentUser()) {
+            audit((int) $user['id'], 'signed_out', (int) $user['id']);
+        }
         q('DELETE FROM sessions WHERE token_hash = ?', [hash('sha256', (string) ($_COOKIE[COOKIE] ?? ''))]);
         setSession('', 1);
         send(200, ['ok' => true]);
@@ -578,6 +613,7 @@ switch ($route) {
 
     case 'GET admin/people':
         $viewer = requireRole('admin', 'shareholder');
+        auditView($viewer, 'the list of residents');
         send(200, [
             'people' => array_map(fn ($p) => hideContacts($p, $viewer), q('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at, (SELECT COUNT(*) FROM two_step t WHERE t.user_id = users.id AND t.on_at IS NOT NULL) AS two_step FROM users ORDER BY unit IS NULL, CAST(unit AS UNSIGNED), unit, first_name')->fetchAll()),
             'corrections' => $viewer['role'] !== 'admin' ? [] : q('SELECT c.id, c.note, c.created_at, u.id AS user_id, u.first_name, u.last_name, u.unit FROM corrections c JOIN users u ON u.id = c.user_id WHERE c.done_at IS NULL ORDER BY c.id')->fetchAll(),

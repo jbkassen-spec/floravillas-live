@@ -172,6 +172,9 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
             if (!$b || !$b['file'] || ((int) $b['user_id'] !== (int) $u['id'] && !in_array($u['role'], ['admin', 'shareholder'], true))) {
                 throw new Fail(404, 'That bill was not found.');
             }
+            if ((int) $b['user_id'] !== (int) $u['id']) {
+                auditView($u, "the PDF of bill $id", (int) $b['user_id']);
+            }
             $file = filesDir() . '/' . $b['file'];
             if (!is_file($file)) {
                 throw new RuntimeException("Bill file missing for bill $id");
@@ -191,6 +194,7 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
             $viewer = requireRole('admin', 'shareholder');
             $months = q('SELECT DISTINCT period FROM bills ORDER BY period DESC')->fetchAll(PDO::FETCH_COLUMN);
             $month = is_string($_GET['period'] ?? null) && in_array($_GET['period'], $months, true) ? $_GET['period'] : ($months[0] ?? null);
+            auditView($viewer, "the bills for $month");
             $rows = q('SELECT b.*, u.first_name, u.last_name, u.login FROM bills b JOIN users u ON u.id = b.user_id WHERE b.period = ? ORDER BY CAST(b.unit AS UNSIGNED), b.unit, b.id', [$month])->fetchAll();
             send(200, ['months' => $months, 'month' => $month, 'bills' => array_map(fn ($b) => hideContacts(billRow($b) + ['name' => "{$b['first_name']} {$b['last_name']}", 'login' => $b['login']], $viewer), $rows)]);
 
@@ -251,6 +255,7 @@ function moneyRoutes(string $route, int $id, array $in, string $raw): void
 
         case 'GET admin/meters':
             $viewer = requireRole('admin', 'shareholder', 'reader');
+            auditView($viewer, 'all meter readings');
             $out = [];
             foreach (q('SELECT DISTINCT unit FROM meters ORDER BY CAST(unit AS UNSIGNED), unit')->fetchAll(PDO::FETCH_COLUMN) as $unit) {
                 foreach (metersOf($unit, null) as $m) {

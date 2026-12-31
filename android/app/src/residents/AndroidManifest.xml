@@ -42,8 +42,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+        <!-- The library needs this one to start. It opens the site's storage settings in the browser. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://${host}/account.html" />
+        </activity>
         <activity
             android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false" />
+        <!-- Brings the app to the front when someone taps a notification. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.FocusActivity"
             android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
