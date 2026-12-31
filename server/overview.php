@@ -134,7 +134,7 @@ function overviewRoutes(string $route): void
 {
     switch ($route) {
         case 'GET admin/overview':
-            requireRole('admin', 'shareholder');
+            auditView(requireRole('admin', 'shareholder'), 'the overview of all units');
             $owed = q('SELECT unit, SUM(amount_cents) AS unpaid, SUM(CASE WHEN due_on < ? THEN amount_cents ELSE 0 END) AS overdue FROM bills WHERE paid_at IS NULL GROUP BY unit', [today()])->fetchAll();
             $byUnit = array_column($owed, null, 'unit');
             $units = [];
@@ -157,9 +157,15 @@ function overviewRoutes(string $route): void
                 'units' => $units,
             ]);
 
+        case 'GET admin/log':
+            requireRole('admin');
+            $rows = q("SELECT l.id, l.action, l.detail, l.at, a.first_name AS af, a.last_name AS al, t.first_name AS tf, t.last_name AS tl, t.id AS tid, a.id AS aid FROM audit_log l LEFT JOIN users a ON a.id = l.actor_id LEFT JOIN users t ON t.id = l.target_id ORDER BY l.id DESC LIMIT 300")->fetchAll();
+            send(200, ['log' => array_map(fn ($r) => ['id' => (int) $r['id'], 'action' => $r['action'], 'detail' => $r['detail'], 'at' => $r['at'], 'by' => $r['aid'] ? "{$r['af']} {$r['al']}" : null, 'about' => $r['tid'] && $r['tid'] !== $r['aid'] ? "{$r['tf']} {$r['tl']}" : null], $rows)]);
+
         case 'GET admin/portfolio':
             $u = requireRole('admin', 'shareholder');
             $unit = unitNumber($_GET['unit'] ?? null);
+            auditView($u, "everything about unit $unit");
             send(200, [
                 'unit' => $unit,
                 'people' => array_map(fn ($p) => hideContacts(['name' => "{$p['first_name']} {$p['last_name']}"] + array_diff_key($p, ['first_name' => 1, 'last_name' => 1]), $u), q("SELECT first_name, last_name, relation, phone, email, login FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", [$unit])->fetchAll()),
@@ -169,8 +175,9 @@ function overviewRoutes(string $route): void
             ]);
 
         case 'GET admin/report':
-            requireRole('admin', 'shareholder');
+            $viewer = requireRole('admin', 'shareholder');
             $month = wantedMonth();
+            auditView($viewer, "the meter report for $month");
             [$from, $to] = round_of($month);
             send(200, ['month' => $month, 'from' => $from, 'to' => $to, 'units_total' => UNITS_IN_COMPLEX, 'rows' => report($month)]);
 

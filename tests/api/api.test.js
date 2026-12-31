@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHmac, createPublicKey, verify } from 'node:crypto';
 import { KEY, visitor } from './server.js';
@@ -19,6 +20,24 @@ const resident = async (details) => {
   await v.call('login', { login: s.login, password: s.password });
   assert.equal((await v.call('password', { password: PASS })).status, 200);
   return { ...s, v };
+};
+
+/** What an authenticator app shows. Written separately from the server's own version. */
+const appCode = (secret, shift = 0) => {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let big = 0n;
+  for (const c of secret) big = big * 32n + BigInt(abc.indexOf(c));
+  const count = Buffer.alloc(8);
+  count.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + shift));
+  const h = createHmac('sha1', Buffer.from(big.toString(16).padStart(40, '0'), 'hex')).update(count).digest();
+  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+/** Turns on two-step sign-in, which admins need for everything else. */
+const second = async (v, password = PASS) => {
+  const { secret } = (await v.call('two-step/start', { current: password })).body;
+  const r = await v.call('two-step/on', { code: appCode(secret) });
+  assert.equal(r.status, 200);
+  return { secret, ...r.body };
 };
 
 before(async () => { server = await start(); });
@@ -43,6 +62,12 @@ test('setup needs the key and works only once', async () => {
   assert.match(r.set, /HttpOnly/i);
   assert.match(r.set, /SameSite=Strict/i);
   assert.equal(r.cache, 'no-store');
+  // Until two-step sign-in is on, an admin can do nothing else.
+  assert.equal(r.body.user.needs_two_step, true);
+  for (const path of ['admin/people', 'admin/overview', 'admin/log', 'bills', 'notices']) assert.equal((await admin.call(path)).status, 403, path);
+  assert.equal((await admin.call('admin/people', thandi)).status, 403);
+  await second(admin);
+  assert.equal((await admin.call('me')).body.user.needs_two_step, false);
 });
 
 test('an admin creates a login, and the slip works once with a forced password change', async () => {
@@ -536,16 +561,6 @@ test('each kind of login is signed out after its own time without activity', asy
   assert.ok(left > 1765 && left <= 1800, `admin: ${left}`); // activity is saved every 30 seconds
 });
 
-/** What an authenticator app shows. Written separately from the server's own version. */
-const appCode = (secret, shift = 0) => {
-  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let big = 0n;
-  for (const c of secret) big = big * 32n + BigInt(abc.indexOf(c));
-  const count = Buffer.alloc(8);
-  count.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + shift));
-  const h = createHmac('sha1', Buffer.from(big.toString(16).padStart(40, '0'), 'hex')).update(count).digest();
-  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
-};
 
 test('two-step sign-in needs the code, and each code works once', async () => {
   from = '192.0.2.1';
@@ -605,6 +620,58 @@ test('a person can turn two-step sign-in off, with password and code', async () 
   assert.equal((await p.v.call('two-step/off', { current: PASS, code: '000000' })).status, 422);
   assert.equal((await p.v.call('two-step/off', { current: PASS, code: codes[0] })).status, 200);
   assert.ok((await fresh().call('login', { login: p.login, password: PASS })).body.user);
+});
+
+test('the hosting owner can reset two-step sign-in with a file, once, and only with the password', { skip: process.env.FV_TARGET === 'worker' && 'the test site has no files' }, async () => {
+  from = '192.0.2.8';
+  const file = `${server.folder}/reset-two-step.txt`;
+  const p = await resident({ first_name: 'Locked', last_name: 'Out', role: 'admin' });
+  await second(p.v);
+  const enter = async (password = PASS) => (await fresh().call('login', { login: p.login, password })).body;
+  assert.ok((await enter()).ticket);
+  writeFileSync(file, 'someone-else');
+  assert.ok((await enter()).ticket, 'the file is for another login');
+  writeFileSync(file, `${p.login.toUpperCase()}\r\n`);
+  assert.match((await enter('wrong password')).error, /not right/);
+  assert.ok(existsSync(file), 'a wrong password does not use it up');
+  const { user } = await enter();
+  assert.equal(user.needs_two_step, true, 'an admin must set it up again');
+  assert.ok(!existsSync(file), 'the file is gone');
+  await second(p.v = await (async () => { const v = fresh(); await v.call('login', { login: p.login, password: PASS }); return v; })());
+  assert.ok((await enter()).ticket, 'and it does not work twice');
+  assert.ok((await admin.call('admin/log')).body.log.some((r) => r.action === 'two_step_reset' && r.about === 'Locked Out'));
+});
+
+test('the activity log shows sign-ins, failures and who looked at what', async () => {
+  from = '192.0.2.9';
+  const p = await resident({ first_name: 'Logged', last_name: 'Person', unit: '82', relation: 'owner' });
+  const typed = 'my-secret-typed-in-the-wrong-box';
+  await fresh().call('login', { login: typed, password: 'x' });
+  await fresh().call('login', { login: p.login, password: 'wrong password' });
+  await admin.call('admin/portfolio?unit=82');
+  await admin.call('admin/portfolio?unit=82');
+  assert.equal((await p.v.call('admin/log')).status, 403);
+  await p.v.call('logout', {});
+  const { log } = (await admin.call('admin/log')).body;
+  const has = (action, about) => log.some((r) => r.action === action && (r.about === about || r.by === about));
+  assert.ok(has('signed_in', 'Logged Person'));
+  assert.ok(has('sign_in_failed', 'Logged Person'));
+  assert.ok(has('signed_out', 'Logged Person'));
+  assert.ok(log.some((r) => r.detail === 'from 192.0.2.9'));
+  assert.equal(log.filter((r) => r.action === 'viewed' && r.detail === 'everything about unit 82').length, 1, 'once an hour');
+  assert.ok(!JSON.stringify(log).includes(typed), 'what was typed is not kept');
+});
+
+test('after 30 wrong tries in a day, a login waits until tomorrow or for the office', async () => {
+  const p = await resident({ first_name: 'Slow', last_name: 'Guesses', unit: '83', relation: 'owner' });
+  for (let i = 0; i < 32; i += 8) {
+    from = `192.0.2.${20 + i}`;
+    await Promise.all(Array.from({ length: 8 }, () => fresh().call('login', { login: p.login, password: 'wrong password' })));
+  }
+  assert.match((await fresh().call('login', { login: p.login, password: PASS })).body.error, /today/);
+  const id = (await admin.call('admin/people')).body.people.find((x) => x.login === p.login).id;
+  const slip2 = (await admin.call(`admin/people/${id}/reset`, {})).body.slips[0];
+  assert.equal((await fresh().call('login', { login: p.login, password: slip2.password })).status, 200, 'the office can help');
 });
 
 test('guessing is blocked, even with many tries at once', async () => {

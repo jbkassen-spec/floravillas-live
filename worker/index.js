@@ -155,7 +155,12 @@ class Api {
       this.sql('DELETE FROM session_use WHERE token_hash NOT IN (SELECT token_hash FROM sessions)'), this.sql('INSERT INTO session_use (token_hash, seen_at) VALUES (?,?)', await sha(token), now())]);
     this.setCookie(token, life);
   }
-  async user(passwordSet = true) {
+  get ip() { return this.request.headers.get('CF-Connecting-IP') || ''; }
+  /** Notes that someone from the office looked at other people's details. The same page counts once an hour. */
+  async auditView(viewer, what, target = null) {
+    if (!await this.one("SELECT 1 AS x FROM audit_log WHERE actor_id = ? AND action = 'viewed' AND detail = ? AND at > ?", viewer.id, what, now() - 3600)) await this.audit(viewer.id, 'viewed', target, what).run();
+  }
+  async user(passwordSet = true, secondStep = true) {
     const mark = this.token && await sha(this.token);
     const u = mark && await this.one('SELECT u.*, s.expires_at, v.seen_at FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN session_use v ON v.token_hash = s.token_hash WHERE s.token_hash = ? AND u.active = 1', mark);
     if (u) {
@@ -175,6 +180,7 @@ class Api {
     }
     if (!u) throw new Fail(401, 'Please sign in.');
     if (passwordSet && u.must_change) throw new Fail(403, 'Choose your own password first.');
+    if (passwordSet && secondStep && u.role === 'admin' && !await this.hasTwoStep(u.id)) throw new Fail(403, 'Admins must turn on two-step sign-in first. Open your account page.');
     return u;
   }
   async admin() {
@@ -223,7 +229,7 @@ class Api {
   }
   // ---------- second step ----------
   async hasTwoStep(id) { return !!await this.one('SELECT 1 AS x FROM two_step WHERE user_id = ? AND on_at IS NOT NULL', id); }
-  async own(u) { return { ...own(u), two_step: await this.hasTwoStep(u.id) }; }
+  async own(u) { const on = await this.hasTwoStep(u.id); return { ...own(u), two_step: on, needs_two_step: u.role === 'admin' && !on }; }
   twoStepOff(id) { return this.env.DB.batch(['two_step', 'two_step_codes', 'two_step_waiting'].map((t) => this.sql(`DELETE FROM ${t} WHERE user_id = ?`, id))); }
   /** Uses up a code from the app, or a recovery code. Each works once. */
   async useCode(id, given, recovery = true) {
@@ -243,6 +249,7 @@ class Api {
   }
   async signIn(u) {
     await this.env.DB.batch([this.sql('DELETE FROM login_attempts WHERE login IN (?, ?)', u.login, `${u.login}#code`), this.sql('UPDATE users SET last_login_at = ? WHERE id = ?', now(), u.id)]);
+    await this.env.DB.batch([this.audit(u.id, 'signed_in', u.id, `from ${this.ip}`), this.sql("DELETE FROM audit_log WHERE at < ? AND action IN ('signed_in', 'signed_out', 'sign_in_failed', 'sign_in_blocked', 'code_failed', 'viewed')", now() - 365 * DAY)]);
     await this.startSession(u);
     return { user: await this.own(u) };
   }
@@ -286,12 +293,15 @@ class Api {
     const ip = this.request.headers.get('CF-Connecting-IP') || '';
     const key = login.slice(0, 190);
     const since = now() - 900;
-    const [, , a, b] = await this.env.DB.batch([
+    const [, , a, b, c] = await this.env.DB.batch([
       this.sql('DELETE FROM login_attempts WHERE at < ?', now() - DAY),
       this.sql('INSERT INTO login_attempts (login, ip, at) VALUES (?,?,?)', key, ip, now()),
       this.sql('SELECT COUNT(*) AS n FROM login_attempts WHERE login = ? AND at > ?', key, since),
       this.sql('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND at > ?', ip, since),
+      this.sql('SELECT COUNT(*) AS n FROM login_attempts WHERE login = ?', key),
     ]);
+    if (c.results[0].n > 30) throw new Fail(429, 'Too many wrong tries today. Try again tomorrow, or ask the office for a new password.');
+    if (a.results[0].n === 9) await this.audit(null, 'sign_in_blocked', null, `from ${ip}`).run();
     if (a.results[0].n > 8 || b.results[0].n > 40) throw new Fail(429, 'Too many tries. Please wait 15 minutes and try again.');
   }
 
@@ -562,7 +572,11 @@ const routes = {
     await a.countTry(login);
     const u = await a.one('SELECT * FROM users WHERE login = ?1 OR email = ?1 LIMIT 1', login);
     const ok = await check(typeof input.password === 'string' ? input.password : '', u?.password_hash);
-    if (!u || !ok || !u.active) throw new Fail(401, 'The login name or password is not right.');
+    if (!u || !ok || !u.active) {
+      // What was typed is not kept: people sometimes type their password in the wrong box.
+      await a.audit(null, 'sign_in_failed', u?.id ?? null, `from ${a.ip}`).run();
+      throw new Fail(401, 'The login name or password is not right.');
+    }
     if (u.must_change && u.temp_expires < now()) throw new Fail(401, 'This temporary password has expired. Ask the office for a new one.');
     await a.run('DELETE FROM login_attempts WHERE login = ?', login);
     if (await a.hasTwoStep(u.id)) {
@@ -576,12 +590,15 @@ const routes = {
     const u = await a.one('SELECT u.*, w.mark FROM two_step_waiting w JOIN users u ON u.id = w.user_id WHERE w.token_hash = ? AND w.expires_at > ? AND u.active = 1', await sha(typeof input.ticket === 'string' ? input.ticket : ''), now());
     if (!u || u.mark !== await sha(u.password_hash)) throw new Fail(401, 'That took too long. Sign in with your password again.');
     await a.countTry(`${u.login}#code`);
-    if (!await a.useCode(u.id, input.code)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    if (!await a.useCode(u.id, input.code)) {
+      await a.audit(null, 'code_failed', u.id, `from ${a.ip}`).run();
+      throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
+    }
     await a.run('DELETE FROM two_step_waiting WHERE user_id = ?', u.id);
     return a.signIn(u);
   },
   async 'POST two-step/start'(a, input) {
-    const u = await a.user();
+    const u = await a.user(true, false);
     await a.checkCurrent(u, input.current);
     if (await a.hasTwoStep(u.id)) throw new Fail(409, 'Two-step sign-in is already on.');
     await a.twoStepOff(u.id);
@@ -590,7 +607,7 @@ const routes = {
     return { secret, link: `otpauth://totp/${encodeURIComponent(`Flora Villas:${u.login}`)}?secret=${secret}&issuer=Flora%20Villas` };
   },
   async 'POST two-step/on'(a, input) {
-    const u = await a.user();
+    const u = await a.user(true, false);
     await a.countTry(`${u.login}#code`);
     if (await a.hasTwoStep(u.id)) throw new Fail(409, 'Two-step sign-in is already on.');
     if (!await a.useCode(u.id, input.code, false)) throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
@@ -624,6 +641,8 @@ const routes = {
     return { ok: true };
   },
   async 'POST logout'(a) {
+    const u = await a.user(false).catch(() => null);
+    if (u) await a.audit(u.id, 'signed_out', u.id).run();
     await a.run('DELETE FROM sessions WHERE token_hash = ?', await sha(a.token));
     a.setCookie('', 0);
     return { ok: true };
@@ -659,6 +678,7 @@ const routes = {
   // ---------- admin: people ----------
   async 'GET admin/people'(a) {
     const viewer = await a.only('admin', 'shareholder');
+    await a.auditView(viewer, 'the list of residents');
     const people = await a.all('SELECT id, login, first_name, last_name, email, phone, role, unit, relation, must_change, active, last_login_at, details_confirmed_at, (SELECT COUNT(*) FROM two_step t WHERE t.user_id = users.id AND t.on_at IS NOT NULL) AS two_step FROM users ORDER BY unit IS NULL, CAST(unit AS INTEGER), unit, first_name');
     return {
       people: people.map((p) => hideContacts({ ...p, last_login_at: stamp(p.last_login_at), details_confirmed_at: stamp(p.details_confirmed_at) }, viewer)),
@@ -733,6 +753,7 @@ const routes = {
     const u = await a.user();
     const b = await a.one('SELECT * FROM bills WHERE id = ?', id);
     if (!b?.file || (b.user_id !== u.id && !['admin', 'shareholder'].includes(u.role))) throw new Fail(404, noBill);
+    if (b.user_id !== u.id) await a.auditView(u, `the PDF of bill ${id}`, b.user_id);
     const { data } = await a.one('SELECT data FROM files WHERE name = ?', b.file);
     return file(data, 'application/pdf', { 'Content-Disposition': `attachment; filename="${`Flora-Villas-${b.title}-${b.period}`.replace(/[^A-Za-z0-9-]+/g, '-')}.pdf"` });
   },
@@ -741,6 +762,7 @@ const routes = {
     const months = (await a.all('SELECT DISTINCT period FROM bills ORDER BY period DESC')).map((r) => r.period);
     const wanted = a.url.searchParams.get('period');
     const month = months.includes(wanted) ? wanted : months[0] ?? null;
+    await a.auditView(viewer, `the bills for ${month}`);
     const rows = await a.all('SELECT b.*, u.first_name, u.last_name, u.login FROM bills b JOIN users u ON u.id = b.user_id WHERE b.period = ? ORDER BY CAST(b.unit AS INTEGER), b.unit, b.id', month);
     return { months, month, bills: rows.map((b) => hideContacts({ ...billRow(b), name: `${b.first_name} ${b.last_name}`, login: b.login }, viewer)) };
   },
@@ -798,6 +820,7 @@ const routes = {
   },
   async 'GET admin/meters'(a) {
     const viewer = await a.only('admin', 'shareholder', 'reader');
+    await a.auditView(viewer, 'all meter readings');
     // The meter reader needs the numbers, not who lives there.
     const seen = ({ owner, ...rest }) => (viewer.role === 'reader' ? rest : { owner, ...rest });
     return { meters: (await a.metersOf(null, null)).map((m) => ({ ...m, readings: m.readings.slice(0, 2).map(seen) })), progress: await a.progress() };
@@ -859,12 +882,13 @@ const routes = {
     // Residents may open only the photos of readings they can see.
     if (p && !allowed && u.unit === p.unit) allowed = (await a.metersOf(u.unit, u.unit_since ?? u.created_at)).some((m) => m.readings.some((r) => r.id === id));
     if (!allowed) throw new Fail(404, 'That photo was not found.');
+    if (u.unit !== p.unit) await a.auditView(u, `the photo of reading ${id}`);
     return file((await a.one('SELECT data FROM files WHERE name = ?', p.file)).data, 'image/jpeg', { 'Content-Security-Policy': "default-src 'none'; sandbox" });
   },
 
   // ---------- overview and report ----------
   async 'GET admin/overview'(a) {
-    await a.only('admin', 'shareholder');
+    await a.auditView(await a.only('admin', 'shareholder'), 'the overview of all units');
     const owed = await a.all('SELECT unit, SUM(amount_cents) AS unpaid, SUM(CASE WHEN due_on < ? THEN amount_cents ELSE 0 END) AS overdue FROM bills WHERE paid_at IS NULL GROUP BY unit', localDay());
     const units = await unitsWithPeople(a);
     const with_people = [...units.values()].filter((p) => p.length).length;
@@ -876,9 +900,15 @@ const routes = {
       units: [...units.keys()].sort(byUnit).map((unit) => { const o = owed.find((x) => x.unit === unit); return { unit, people: units.get(unit), unpaid: o?.unpaid ?? 0, overdue: o?.overdue ?? 0 }; }),
     };
   },
+  async 'GET admin/log'(a) {
+    await a.admin();
+    const rows = await a.all("SELECT l.id, l.action, l.detail, l.at, a.id AS aid, a.first_name || ' ' || a.last_name AS actor, t.id AS tid, t.first_name || ' ' || t.last_name AS target FROM audit_log l LEFT JOIN users a ON a.id = l.actor_id LEFT JOIN users t ON t.id = l.target_id ORDER BY l.id DESC LIMIT 300");
+    return { log: rows.map((r) => ({ id: r.id, action: r.action, detail: r.detail, at: stamp(r.at), by: r.actor, about: r.tid !== r.aid ? r.target : null })) };
+  },
   async 'GET admin/portfolio'(a) {
     const viewer = await a.only('admin', 'shareholder');
     const unit = unitNumber(a.url.searchParams.get('unit'));
+    await a.auditView(viewer, `everything about unit ${unit}`);
     return {
       unit,
       people: (await a.all("SELECT first_name || ' ' || last_name AS name, relation, phone, email, login FROM users WHERE unit = ? AND active = 1 ORDER BY relation = 'owner' DESC, id", unit)).map((p) => hideContacts(p, viewer)),
@@ -888,8 +918,9 @@ const routes = {
     };
   },
   async 'GET admin/report'(a) {
-    await a.only('admin', 'shareholder');
+    const viewer = await a.only('admin', 'shareholder');
     const month = wantedMonth(a);
+    await a.auditView(viewer, `the meter report for ${month}`);
     const [from, to] = roundOf(month);
     return { month, from, to, units_total: UNITS_IN_COMPLEX, rows: await report(a, month) };
   },
@@ -949,6 +980,7 @@ const routes = {
   },
   async 'GET admin/moves'(a) {
     const viewer = await a.only('admin', 'shareholder');
+    await a.auditView(viewer, 'all moving forms');
     return { moves: (await a.all('SELECT m.*, u.first_name, u.last_name FROM moves m JOIN users u ON u.id = m.user_id ORDER BY m.move_on DESC, m.start_at DESC LIMIT 300')).map((m) => hideContacts({ ...moveRow(m), name: `${m.first_name} ${m.last_name}` }, viewer)) };
   },
   async 'POST admin/moves/#/decide'(a, input, id) {

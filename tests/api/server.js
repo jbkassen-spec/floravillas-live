@@ -27,7 +27,7 @@ export const start = async (port = 8123) => {
   for (let i = 0; i < 50; i++) {
     try { await fetch(`${base}robots.txt`); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
-  return { base, configure, stop: () => { child.kill(); rmSync(home, { recursive: true, force: true }); } };
+  return { base, configure, folder: join(home, 'floravillas-private'), stop: () => { child.kill(); rmSync(home, { recursive: true, force: true }); } };
 };
 
 /** A browser-like visitor that keeps its own cookie. */

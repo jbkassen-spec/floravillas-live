@@ -512,3 +512,6 @@ body:not([data-role="admin"]) .edit, body[data-role="shareholder"] .reads, body[
 .saving.away-soon { white-space: normal; width: max-content; max-width: calc(100vw - 2rem); }
 main .sheet > .notice:first-child { margin-block-end: var(--s3); }
 .two-step form, #ts-codes { scroll-margin-block-start: 6rem; }
+body[data-second] :is(.tabs, #home > :not(#two-step)) { display: none !important; }
+body[data-second] #two-step { display: block !important; margin: 0; padding: 0; border: 0; }
+#must-second { margin-block-end: var(--s3); }

@@ -84,6 +84,27 @@ function twoStepOff(int $user): void
     }
 }
 
+/**
+ * The way back in when nobody can help: the owner of the hosting account puts a file named reset-two-step.txt
+ * in the private folder, with only the login name in it. It works once, and the password is still needed.
+ */
+function resetFromHosting(array $u): bool
+{
+    $file = dirname(__DIR__) . '/floravillas-private/reset-two-step.txt';
+    if (!is_file($file) || filesize($file) > 1000) {
+        return false;
+    }
+    $name = mb_strtolower(trim((string) file_get_contents($file), " \t\r\n\0\u{FEFF}"));
+    if ($name !== mb_strtolower($u['login']) || !@unlink($file)) { // a file that cannot be deleted would work for ever
+        return false;
+    }
+    twoStepOff((int) $u['id']);
+    q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);
+    audit(null, 'two_step_reset', (int) $u['id'], 'with a file in the hosting account');
+    notify(array_merge([$u['id']], adminIds()), 'Two-step sign-in was reset', "It was reset for {$u['login']}, with a file in the hosting account. If you did not expect this, change the hosting password.", 'account.html#more');
+    return true;
+}
+
 function checkCurrent(array $u, mixed $password): void
 {
     countTry($u['login']);
@@ -96,6 +117,8 @@ function signIn(array $u): never
 {
     q('DELETE FROM login_attempts WHERE login IN (?, ?)', [$u['login'], "{$u['login']}#code"]);
     q('UPDATE users SET last_login_at = ? WHERE id = ?', [at(), $u['id']]);
+    audit((int) $u['id'], 'signed_in', (int) $u['id'], 'from ' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+    q("DELETE FROM audit_log WHERE at < ? AND action IN ('signed_in', 'signed_out', 'sign_in_failed', 'sign_in_blocked', 'code_failed', 'viewed')", [at(-365 * 86400)]);
     startSession($u);
     send(200, ['user' => own($u)]);
 }
@@ -111,13 +134,14 @@ function signInRoutes(string $route, ?int $id, array $in): void
             }
             countTry("{$u['login']}#code");
             if (!useCode((int) $u['id'], $in['code'] ?? null)) {
+                audit(null, 'code_failed', (int) $u['id'], 'from ' . ($_SERVER['REMOTE_ADDR'] ?? ''));
                 throw new Fail(422, 'That code is not right. Wait for the next one and try again.');
             }
             q('DELETE FROM two_step_waiting WHERE user_id = ?', [$u['id']]);
             signIn($u);
 
         case 'POST two-step/start':
-            $u = requireUser();
+            $u = requireUser(true, false);
             checkCurrent($u, $in['current'] ?? null);
             if (hasTwoStep((int) $u['id'])) {
                 throw new Fail(409, 'Two-step sign-in is already on.');
@@ -129,7 +153,7 @@ function signInRoutes(string $route, ?int $id, array $in): void
             send(200, ['secret' => $secret, 'link' => 'otpauth://totp/' . rawurlencode("Flora Villas:{$u['login']}") . "?secret=$secret&issuer=" . rawurlencode('Flora Villas')]);
 
         case 'POST two-step/on':
-            $u = requireUser();
+            $u = requireUser(true, false);
             countTry("{$u['login']}#code");
             if (hasTwoStep((int) $u['id'])) {
                 throw new Fail(409, 'Two-step sign-in is already on.');

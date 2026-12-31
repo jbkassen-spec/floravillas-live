@@ -12,7 +12,7 @@ import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 const dist = new URL('../dist/', import.meta.url);
 const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
 // Private pages: never indexed, never in the sitemap.
-const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'admin-messages.html', 'listing.html', 'app.html', 'setup.html'];
+const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'admin-messages.html', 'admin-log.html', 'listing.html', 'app.html', 'setup.html'];
 const read = (f) => readFileSync(new URL(f, dist), 'utf8');
 
 test('every local link, image, script and style exists and is relative', () => {

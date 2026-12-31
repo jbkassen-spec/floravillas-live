@@ -136,7 +136,9 @@ Everything is in the `floravillas-private` folder: the data, the PDFs, the meter
 
 The times are in `STAY`, in `server/signin.php` and `worker/index.js`. Change both.
 
-Two-step sign-in is optional, on the account page. It uses any authenticator app and needs no outside account. A person who loses their phone uses a recovery code. If those are lost too, an admin taps **Lost phone** on the Residents page, after making sure who is asking. An admin cannot do that for their own login, so keep two admins.
+Two-step sign-in is optional for most people. An admin must turn it on before anything else opens. It uses any authenticator app and needs no outside account. A person who loses their phone uses a recovery code. If those are lost too, an admin taps **Lost phone** on the Residents page, after making sure who is asking. An admin cannot do that for their own login, so keep two admins.
+
+If the only admin is locked out: in cPanel, open File Manager, go to `floravillas-private`, and make a file named `reset-two-step.txt` with only the login name in it. Then sign in with the password. The file works once and deletes itself, all admins get a notice, and the admin sets up two-step sign-in again. So protect the hosting account with its own two-step sign-in.
 
 ## Notifications
 
@@ -150,3 +152,7 @@ On an iPhone, notifications work only in the app on the home screen. They do not
 - `npm run test:api` attacks a copy of the server: database injection, other people's data, forged requests, double taps, floods and guessing.
 - Pages allow only our own scripts, by a content policy in each page. A new inline script will not run unless its fingerprint is added in `src/layouts/Page.astro`.
 - A person can always change the pages in their own browser. That gives them nothing, because the server checks every request again.
+- The Activity page, linked from Residents, shows sign-ins, failed tries, who looked at what and who changed what. Sign-ins and views are kept for one year.
+- After 8 wrong tries a login waits 15 minutes. After 30 in a day it waits until tomorrow, or until the office gives a new password.
+- Server errors are in `floravillas-private/errors.log`, without personal details from the database.
+- GitHub checks the packages for known weaknesses on each pull request and every Monday, and offers updates each week. PHP uses no packages.
