@@ -52,3 +52,5 @@ CREATE TABLE IF NOT EXISTS session_use (token_hash TEXT PRIMARY KEY, seen_at INT
 CREATE TABLE IF NOT EXISTS two_step (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, secret TEXT NOT NULL, used_step INTEGER NOT NULL, on_at INTEGER);
 CREATE TABLE IF NOT EXISTS two_step_codes (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, PRIMARY KEY (user_id, code_hash));
 CREATE TABLE IF NOT EXISTS two_step_waiting (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, mark TEXT NOT NULL, expires_at INTEGER NOT NULL);
+-- Questions about units from the public pages. Deleted after 180 days.
+CREATE TABLE IF NOT EXISTS enquiries (id INTEGER PRIMARY KEY AUTOINCREMENT, about TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, message TEXT, ip TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER);

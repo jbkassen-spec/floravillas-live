@@ -642,6 +642,28 @@ test('the hosting owner can reset two-step sign-in with a file, once, and only w
   assert.ok((await admin.call('admin/log')).body.log.some((r) => r.action === 'two_step_reset' && r.about === 'Locked Out'));
 });
 
+test('anyone can ask about a unit, only admins see it, and robots and floods are stopped', async () => {
+  from = '192.0.2.50';
+  const ask = { about: 'Unit 130, R 550 000', name: 'Zanele Buyer', phone: '082 111 2222', message: 'When can I see it? <b>x</b>' };
+  const v = fresh();
+  assert.equal((await v.call('enquiries', { ...ask, phone: 'call me' })).status, 422);
+  assert.equal((await v.call('enquiries', { ...ask, name: '' })).status, 422);
+  assert.equal((await v.call('enquiries', { ...ask, website: 'https://spam.example' })).status, 200, 'a robot learns nothing');
+  assert.equal((await v.call('enquiries', ask, { headers: { 'X-FloraVillas': '0' } })).status, 403);
+  for (let i = 0; i < 2; i++) assert.equal((await v.call('enquiries', ask)).status, 200);
+  assert.equal((await v.call('admin/enquiries')).status, 401);
+  assert.equal((await anna.v.call('admin/enquiries')).status, 403);
+  const { enquiries } = (await admin.call('admin/enquiries')).body;
+  assert.equal(enquiries.length, 1, 'a second tap does not send it twice');
+  assert.deepEqual([enquiries[0].name, enquiries[0].message, enquiries[0].done_at, 'ip' in enquiries[0]], ['Zanele Buyer', ask.message, null, false]);
+  assert.ok((await admin.call('notices')).body.notices.some((n) => n.title === 'Someone asked about a unit' && !n.body.includes('Zanele')));
+  await admin.call(`admin/enquiries/${enquiries[0].id}/done`, {});
+  assert.ok((await admin.call('admin/enquiries')).body.enquiries[0].done_at);
+  const more = [];
+  for (let i = 0; i < 6; i++) more.push((await v.call('enquiries', { ...ask, phone: `082 111 33${i}0` })).status);
+  assert.deepEqual(more, [200, 200, 200, 200, 429, 429]);
+});
+
 test('the activity log shows sign-ins, failures and who looked at what', async () => {
   from = '192.0.2.9';
   const p = await resident({ first_name: 'Logged', last_name: 'Person', unit: '82', relation: 'owner' });

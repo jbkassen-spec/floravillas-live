@@ -256,3 +256,15 @@ CREATE TABLE IF NOT EXISTS two_step_waiting (
   expires_at DATETIME NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Questions about units from the public pages. Deleted after 180 days.
+CREATE TABLE IF NOT EXISTS enquiries (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  about VARCHAR(60) NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  phone VARCHAR(30) NOT NULL,
+  message VARCHAR(1000) NULL,
+  ip VARCHAR(45) NOT NULL,
+  created_at DATETIME NOT NULL,
+  done_at DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

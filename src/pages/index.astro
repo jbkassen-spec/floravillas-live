@@ -31,11 +31,11 @@ const nearby = [
 ];
 const questions = [
   ['What does an apartment at Flora Villas cost?', `Units are advertised from ${from} to ${rand(Math.max(...forSale.map((u) => u.price)))}. ${count} for sale at the moment.`],
-  ['How much are the levies?', `Advertised levies run from ${rand(Math.min(...levies))} to ${rand(Math.max(...levies))} a month. They differ by unit, so ask the agency for a recent levy statement.`],
+  ['How much are the levies?', `Advertised levies run from ${rand(Math.min(...levies))} to ${rand(Math.max(...levies))} a month. They differ by unit, so ask for a recent levy statement.`],
   ['Will I pay transfer duty?', `Not at these prices. SARS charges no transfer duty on homes up to ${rand(1210000)}. You still pay the attorney’s transfer costs, and bond costs if you use one.`],
   ['Can I keep a pet?', 'At least one unit is advertised as no pets. Ask for the complex’s conduct rules before you make an offer.'],
   ['Can I rent at Flora Villas?', 'Yes, when an owner has one to let. Owners and agencies let the apartments themselves. See the page for apartments to rent, which also says what to ask before you sign.', ['to-rent.html', 'Apartments to rent']],
-  ['How do I view a unit?', 'Open the unit and follow the link to its advert. The selling agency will arrange a time with you.'],
+  ['How do I view a unit?', 'Open the unit and send your name and number. The agency selling it will call you to arrange a time.'],
 ];
 const ld = (url) => [
   { '@type': 'WebSite', '@id': url('./#website'), name: 'Flora Villas', alternateName: ['FloraVillas', 'Flora Villas Roodepoort'], url: url('./'), inLanguage: 'en-ZA', about: { '@id': url('./#complex') } },

@@ -516,3 +516,5 @@ main .sheet > .notice:first-child { margin-block-end: var(--s3); }
 body[data-second] :is(.tabs, #home > :not(#two-step)) { display: none !important; }
 body[data-second] #two-step { display: block !important; margin: 0; padding: 0; border: 0; }
 #must-second { margin-block-end: var(--s3); }
+.trap { position: absolute; left: -9999px; }
+#ask { margin-block: var(--s2) var(--s3); scroll-margin-block-start: 6rem; }

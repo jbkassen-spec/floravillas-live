@@ -1081,6 +1081,35 @@ const routes = {
     return { ok: true };
   },
 
+  // ---------- questions about units ----------
+  async 'POST enquiries'(a, input) {
+    // Open to everyone. People never see the "website" box, so whoever fills it in is a robot.
+    if (typeof input.website === 'string' && input.website.trim()) return { ok: true };
+    const about = text(input, 'about', 'Apartment', 60);
+    const name = text(input, 'name', 'Name', 80);
+    const phone = text(input, 'phone', 'Phone number', 30);
+    if (!/^\+?[\d ()-]+$/.test(phone) || phone.replace(/\D/g, '').length < 9) throw new Fail(422, 'Phone number is not valid.');
+    const message = text(input, 'message', 'Message', 1000, false);
+    const [, mine, all] = await a.env.DB.batch([
+      a.sql('DELETE FROM enquiries WHERE created_at < ?', now() - 180 * DAY),
+      a.sql('SELECT COUNT(*) AS n FROM enquiries WHERE ip = ? AND created_at > ?', a.ip, now() - DAY),
+      a.sql('SELECT COUNT(*) AS n FROM enquiries WHERE created_at > ?', now() - DAY),
+    ]);
+    if (mine.results[0].n >= 5 || all.results[0].n >= 200) throw new Fail(429, 'We have a lot of questions today. Please call or email us instead.');
+    const made = await a.run('INSERT INTO enquiries (about, name, phone, message, ip, created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS (SELECT 1 FROM enquiries WHERE about = ?1 AND phone = ?3 AND created_at > ?6 - 600)', about, name, phone, message, a.ip, now()); // a second tap
+    if (made.meta.changes) await a.notify(await a.adminIds(), 'Someone asked about a unit', `${about}. Open Listings to call them back.`, 'admin-listings.html');
+    return { ok: true };
+  },
+  async 'GET admin/enquiries'(a) {
+    await a.admin();
+    return { enquiries: (await a.all('SELECT id, about, name, phone, message, created_at, done_at FROM enquiries ORDER BY done_at IS NOT NULL, id DESC LIMIT 200')).map((e) => ({ ...e, created_at: stamp(e.created_at), done_at: stamp(e.done_at) })) };
+  },
+  async 'POST admin/enquiries/#/done'(a, input, id) {
+    const admin = await a.admin();
+    await a.env.DB.batch([a.sql('UPDATE enquiries SET done_at = ? WHERE id = ? AND done_at IS NULL', now(), id), a.audit(admin.id, 'enquiry_done', null, `enquiry ${id}`)]);
+    return { ok: true };
+  },
+
   // ---------- notices and push ----------
   async 'GET push/key'(a) { await a.user(); return { key: (await a.pushKey()).open }; },
   async 'POST push/subscribe'(a, input) {
