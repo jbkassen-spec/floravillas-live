@@ -264,6 +264,15 @@
       list();
     };
 
+    /** Only a resident must have a unit. */
+    const byAccess = () => {
+      const must = $('p-role').value === 'resident';
+      $('p-unit').required = must;
+      $('p-unit-label').textContent = must ? 'Unit number' : 'Unit number, only if they have one here';
+      $('p-relation-box').hidden = !must && !$('p-unit').value.trim();
+    };
+    $('p-role').addEventListener('change', byAccess);
+    $('p-unit').addEventListener('input', byAccess);
     const openPerson = (p) => {
       editing = p;
       const form = $('person');
@@ -271,10 +280,11 @@
       form.querySelector('.message').textContent = '';
       $('person-title').textContent = p ? `Edit ${p.first_name} ${p.last_name}` : 'Add a person';
       if (p) for (const name of ['first_name', 'last_name', 'unit', 'relation', 'email', 'phone', 'role']) form.elements[name].value = p[name] || (name === 'relation' ? 'owner' : '');
+      byAccess();
       $('import').hidden = true;
       form.hidden = false;
       form.scrollIntoView({ block: 'center' });
-      $('p-first').focus({ preventScroll: true });
+      $(p ? 'p-first' : 'p-role').focus({ preventScroll: true });
     };
 
     $('add').addEventListener('click', () => openPerson(null));
