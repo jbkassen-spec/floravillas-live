@@ -1,5 +1,6 @@
 ---
 import { createHash } from 'node:crypto';
+import { file } from '../data/files.js';
 import Logo from '../components/Logo.astro';
 import Email from '../components/Email.astro';
 import Photo from '../components/Photo.astro';
@@ -67,7 +68,7 @@ const policy = [
   {app && <meta name="apple-mobile-web-app-title" content="Flora Villas" />}
   {app && <meta name="apple-mobile-web-app-capable" content="yes" />}
   <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href={file('style.css')} />
   <script is:inline set:html={boot} />
   {graph.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')} />}
 </head>
@@ -125,6 +126,6 @@ const policy = [
     <p><strong>Can we show Google Maps?</strong> The map on our contact page lets Google set cookies, so it stays off unless you allow it. Everything else works either way. <a href="cookies.html">Cookie policy</a></p>
     <div><button class="button quiet" type="button" data-consent="needed">Only what’s needed</button><button class="button quiet" type="button" data-consent="maps">Allow maps</button></div>
   </section>
-  <script is:inline src="site.js" defer></script>
+  <script is:inline src={file('site.js')} defer></script>
 </body>
 </html>

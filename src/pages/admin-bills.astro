@@ -1,4 +1,5 @@
 ---
+import { file } from '../data/files.js';
 import Page from '../layouts/Page.astro';
 ---
 <Page cover="b01" portal="staff" title="Bills, Flora Villas admin" description="Admin page for bills at Flora Villas." noindex>
@@ -34,5 +35,5 @@ import Page from '../layouts/Page.astro';
       <input id="one-file" type="file" accept="application/pdf,.pdf" hidden aria-label="PDF for this bill" />
     </div>
   </section>
-  <script is:inline src="portal.js" defer></script>
+  <script is:inline src={file('portal.js')} defer></script>
 </Page>

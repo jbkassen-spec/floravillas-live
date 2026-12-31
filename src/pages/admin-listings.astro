@@ -1,4 +1,5 @@
 ---
+import { file } from '../data/files.js';
 import Page from '../layouts/Page.astro';
 ---
 <Page cover="b01" portal="staff" title="Listings, Flora Villas admin" description="Admin page for apartments for sale and to rent at Flora Villas." noindex>
@@ -13,5 +14,5 @@ import Page from '../layouts/Page.astro';
       <details class="part"><summary><h3>Declined and ended</h3></summary><ul id="past" class="moves"></ul></details>
     </div>
   </section>
-  <script is:inline src="portal.js" defer></script>
+  <script is:inline src={file('portal.js')} defer></script>
 </Page>

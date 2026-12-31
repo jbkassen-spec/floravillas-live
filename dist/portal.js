@@ -250,7 +250,7 @@
     $('two-step-open').onclick = () => show($('two-step-open').getAttribute('aria-expanded') === 'true' ? '' : on ? 'two-step-off' : 'two-step-start');
     $('two-step-start').onsent = async (f) => {
       const { secret, link } = await api('two-step/start', { current: f.current });
-      if (!window.qrcode) await new Promise((ok, no) => { document.head.append(el('script', { src: 'qrcode.js', onload: ok, onerror: () => no(new Error('The picture could not load. Try again.')) })); });
+      if (!window.qrcode) await new Promise((ok, no) => { document.head.append(el('script', { src: 'qrcode.js?v=2.0.4', onload: ok, onerror: () => no(new Error('The picture could not load. Try again.')) })); });
       const qr = window.qrcode(0, 'M');
       qr.addData(link);
       qr.make();
