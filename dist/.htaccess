@@ -1,4 +1,5 @@
 Options -Indexes
+AddType application/manifest+json .webmanifest
 # The host's own holding page must never win over the home page.
 DirectoryIndex index.html
 ErrorDocument 404 /404.html
@@ -28,7 +29,7 @@ AddOutputFilterByType DEFLATE text/html text/css text/javascript application/jav
 Header always set X-Content-Type-Options "nosniff"
 Header always set Referrer-Policy "strict-origin-when-cross-origin"
 Header always set X-Frame-Options "SAMEORIGIN"
-<FilesMatch "\.(webp|woff2|svg|png|jpg)$">
+<FilesMatch "\.(webp|woff2|svg|png|jpg|webmanifest)$">
 Header set Cache-Control "public, max-age=2592000"
 </FilesMatch>
 <FilesMatch "\.(html|css|js)$">

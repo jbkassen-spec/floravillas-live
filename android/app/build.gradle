@@ -25,7 +25,9 @@ android {
         }
     }
     buildFeatures { buildConfig true }
-    // Two apps that can sit side by side: one for the test site and one for the live site.
+    // Three apps that can sit side by side: the residents' app for the live site and for the test site,
+    // and the meter reader's app, which reads digits in a photo.
+    def residentPages = '{"/account.html", "/sign-in.html", "/moving.html", "/listings.html", "/privacy.html", "/terms.html"}'
     flavorDimensions = ['site']
     productFlavors {
         staging {
@@ -33,12 +35,31 @@ android {
             applicationIdSuffix '.staging'
             manifestPlaceholders = [appName: 'Flora Villas test']
             buildConfigField 'String', 'HOST', '"floravilla.otgr.co.za"'
+            buildConfigField 'String', 'START', '"/account.html"'
+            buildConfigField 'String[]', 'PAGES', residentPages
+            buildConfigField 'boolean', 'RESIDENTS', 'true'
         }
         live {
             dimension 'site'
             manifestPlaceholders = [appName: 'Flora Villas']
             buildConfigField 'String', 'HOST', '"floravillas.co.za"'
+            buildConfigField 'String', 'START', '"/account.html"'
+            buildConfigField 'String[]', 'PAGES', residentPages
+            buildConfigField 'boolean', 'RESIDENTS', 'true'
         }
+        meters {
+            dimension 'site'
+            applicationIdSuffix '.meters'
+            manifestPlaceholders = [appName: 'Flora Villas meters']
+            buildConfigField 'String', 'HOST', '"floravillas.co.za"'
+            buildConfigField 'String', 'START', '"/admin-scan.html"'
+            buildConfigField 'String[]', 'PAGES', '{"/admin-scan.html", "/admin-meters.html", "/sign-in.html", "/account.html", "/privacy.html", "/terms.html"}'
+            buildConfigField 'boolean', 'RESIDENTS', 'false'
+        }
+    }
+    sourceSets {
+        staging.java.srcDirs += 'src/residents/java'
+        live.java.srcDirs += 'src/residents/java'
     }
     buildTypes {
         release {
@@ -57,7 +78,7 @@ dependencies {
     implementation 'androidx.activity:activity:1.13.1'
     implementation 'androidx.webkit:webkit:1.18.0'
     // Reads text on the phone itself. The model is inside the app, so photos are not sent to Google.
-    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    metersImplementation 'com.google.mlkit:text-recognition:16.0.1'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test:core:1.7.0'

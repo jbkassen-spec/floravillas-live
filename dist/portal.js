@@ -48,7 +48,9 @@
   });
 
   /** Where each kind of login starts. */
-  const homes = { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
+  /** The app on a phone is for residents. Office work stays in the browser. */
+  const inApp = document.documentElement.classList.contains('in-app');
+  const homes = inApp ? { agent: ['listings.html', 'Your listings'] } : { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
   /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
   const staff = document.body.dataset.portal === 'staff' ? api('me').then(({ user }) => { document.body.dataset.role = user.role; return user; }) : null;
   staff?.catch(() => {}); // each page reports the problem itself

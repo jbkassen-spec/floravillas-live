@@ -10,6 +10,9 @@
     try { localStorage.setItem('fv-theme', next); } catch { /* storage blocked: the choice lasts for this page */ }
   });
 
+  // In the app, the logo goes to the resident's own page instead of the public site.
+  if (root.classList.contains('in-app')) for (const a of document.querySelectorAll('.brand')) a.href = 'account.html';
+
   // Header: slides away while reading down, returns on the way up.
   const top = document.getElementById('top');
   let last = scrollY;

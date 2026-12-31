@@ -1,5 +1,5 @@
 name: Android app
-# Builds the app. On a release, the APK for the test site is added to that release.
+# Builds the residents' app and the meter reader's app. On a release, the APKs are added to that release.
 on:
   release:
     types: [published]
@@ -31,14 +31,17 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             export FV_KEYSTORE="$RUNNER_TEMP/release.keystore"
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FV_KEYSTORE"
-            ./gradlew --no-daemon :app:lintStagingRelease :app:assembleStagingRelease :app:assembleLiveRelease
+            ./gradlew --no-daemon :app:lintLiveRelease :app:assembleStagingRelease :app:assembleLiveRelease :app:assembleMetersRelease
             cp app/build/outputs/apk/staging/release/*.apk out/flora-villas-test.apk
             cp app/build/outputs/apk/live/release/*.apk out/flora-villas.apk
+            cp app/build/outputs/apk/meters/release/*.apk out/flora-villas-meters.apk
             rm -f "$FV_KEYSTORE"
           else
-            echo "::notice::No signing key yet, so this is a test build. Uninstall the old test app before installing a new one."
-            ./gradlew --no-daemon :app:lintStagingDebug :app:assembleStagingDebug
+            echo "::notice::No signing key yet, so these are trial builds, not for residents. Uninstall the old one before installing a new one."
+            ./gradlew --no-daemon :app:lintLiveDebug :app:assembleStagingDebug :app:assembleLiveDebug :app:assembleMetersDebug
             cp app/build/outputs/apk/staging/debug/*.apk out/flora-villas-test.apk
+            cp app/build/outputs/apk/live/debug/*.apk out/flora-villas-trial.apk
+            cp app/build/outputs/apk/meters/debug/*.apk out/flora-villas-meters-trial.apk
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: flora-villas-app, path: android/out, if-no-files-found: error }
@@ -50,7 +53,7 @@ jobs:
         run: gh release upload "$TAG" android/out/*.apk --clobber --repo "$GITHUB_REPOSITORY"
 
   phone:
-    # Opens the app on a virtual phone and checks that it can read digits.
+    # Opens both apps on a virtual phone, and checks that the meter app can read digits.
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
@@ -67,4 +70,4 @@ jobs:
           arch: x86_64
           target: google_apis
           working-directory: android
-          script: ./gradlew --no-daemon :app:connectedStagingDebugAndroidTest
+          script: ./gradlew --no-daemon :app:connectedLiveDebugAndroidTest :app:connectedMetersDebugAndroidTest
