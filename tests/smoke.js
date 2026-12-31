@@ -27,6 +27,8 @@ for (const path of ['me', 'bills', 'meters', 'moves', 'notices', 'push/key', 'li
   check(`/api/${path} needs a login`, status === 401, `answered ${status}`);
 }
 check('listings are open to everyone', (await get('/api/listings')).status === 200);
+const links = await get('/.well-known/assetlinks.json');
+check('the Android app is named', links.status === 200 && links.text.includes('za.co.floravillas.app') && /json/.test(links.headers.get('content-type')), `answered ${links.status}`);
 check('setup is closed', /already done/.test((await post('/api/setup', { key: 'smoke test' })).text));
 check('a request from another website is refused', (await post('/api/login', {}, {})).status === 403);
 for (const method of ['PUT', 'DELETE']) check(`${method} is refused`, (await get('/api/me', { method })).status === 405);
