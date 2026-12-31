@@ -30,7 +30,7 @@ In GitHub, open Actions, Android app, Run workflow. When it is done, download `f
 
 ## 3. Upload to internal testing
 
-In Play Console: Create app, name `Flora Villas`, type App, Free. Then Testing, Internal testing, Create release, and upload the `.aab`. Accept Play App Signing.
+In Play Console: Create app, name `Flora Villas Residents`, type App, Free. Then Testing, Internal testing, Create release, and upload the `.aab`. Accept Play App Signing.
 
 ## 4. Connect the website
 
@@ -51,7 +51,7 @@ Deploy the website, then install the app from the testing link. The address bar 
 
 ## 5. Fill in the store pages
 
-Pictures are in `android/store`. The people and amounts in them are made up. The app icon is `public/icon-512.png`.
+Pictures are in `android/store`. The people and amounts in them are made up. The app icon is `icon-512.png` there, and `feature.png` is the wide picture.
 
 **Short description:** Bills, meter readings and moving forms for residents of Flora Villas.
 

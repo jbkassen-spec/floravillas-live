@@ -206,3 +206,9 @@ test('every page allows only our own scripts, and what is sent to browsers holds
   }
   for (const file of readdirSync(dist).filter((f) => /\.(js|html|webmanifest)$/.test(f))) assert.ok(!/(BEGIN [A-Z ]*PRIVATE KEY|password_hash|setup_key|eval\(|innerHTML)/.test(read(file)), file);
 });
+
+test('only the "me" answer is read as the signed-in person, not "meters" or "messages"', () => {
+  const [, source] = read('portal.js').match(/if \(\/(\^me.*?)\/\.test\(path\) && res\.ok\)/);
+  const me = new RegExp(source);
+  assert.deepEqual(['me', 'me?quiet=1', 'meters', 'messages'].map((path) => me.test(path)), [true, true, false, false]);
+});
