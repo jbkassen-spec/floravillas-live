@@ -172,7 +172,10 @@
   };
 
   // ---------- sign in ----------
-  const goHome = (user) => location.assign(homes[user.role] && !user.must_change && !user.needs_two_step ? homes[user.role][0] : 'account.html');
+  const goHome = (user) => {
+    try { localStorage.setItem('fv-member', '1'); } catch { /* storage blocked */ } // no visitor statistics on this device
+    location.assign(homes[user.role] && !user.must_change && !user.needs_two_step ? homes[user.role][0] : 'account.html');
+  };
   let ticket;
   if ($('signin')) $('was-away').hidden = location.hash !== '#away';
   onSubmit($('signin'), async (f) => {

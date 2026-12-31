@@ -7,15 +7,17 @@ const rows = [
   ['fv-theme', 'Flora Villas', 'Remembers light or dark mode, if you change it.', 'Until you clear it'],
   ['fv-text', 'Flora Villas', 'Remembers the text size, if you change it.', 'Until you clear it'],
   ['fv-push-later', 'Flora Villas', 'Remembers that you said “Not now” to notifications.', 'Until you clear it'],
-  ['fv-consent', 'Flora Villas', 'Remembers your answer about maps.', 'Until you clear it'],
-  ['Google Maps cookies', 'Google', 'Set by Google when the map loads. Only if you allow maps.', 'Set by Google'],
+  ['fv-consent', 'Flora Villas', 'Remembers your answer about statistics and maps.', 'Until you clear it'],
+  ['fv-member', 'Flora Villas', 'Set when you sign in, so that this device is left out of visitor statistics.', 'Until you clear it'],
+  ['_ga and names that start with _ga_', 'Google Analytics', 'Count visits, and tell one visitor from another. Only if you allow both.', 'Up to 2 years'],
+  ['Google Maps cookies', 'Google', 'Set by Google when the map loads. Only if you allow it.', 'Set by Google'],
 ];
 ---
-<Page title="Cookie policy, Flora Villas" description="The browser settings and sign-in cookie the Flora Villas website uses, the optional Google Maps cookies, and how to change your choice." crumbs={[['Cookie policy', 'cookies.html']]}>
+<Page title="Cookie policy, Flora Villas" description="The browser settings and sign-in cookie the Flora Villas website uses, the optional Google Analytics and Maps cookies, and how to change your choice." crumbs={[['Cookie policy', 'cookies.html']]}>
   <article class="wrap block first prose">
     <h1>Cookie policy</h1>
     <p class="muted">Last updated {site.legalUpdated}</p>
-    <p class="lead">If you only read this website, we set no cookies of our own. We keep two small settings in your browser, signing in sets one cookie, and Google Maps loads only if you allow it.</p>
+    <p class="lead">If you only read this website, we set no cookies of our own. We keep a few small settings in your browser, and signing in sets one cookie. Visitor statistics and Google Maps start only if you allow them.</p>
     <h2>What is stored</h2>
     <table>
       <thead><tr><th>Name</th><th>Set by</th><th>Purpose</th><th>Kept</th></tr></thead>
@@ -23,7 +25,7 @@ const rows = [
     </table>
     <p>The portal cannot keep you signed in without its cookie, so we do not ask for consent for it. It does not follow you around the website or to other sites.</p>
     <h2>Change your choice</h2>
-    <p>For maps, you can change your mind at any time. If you turn maps off, clear Google’s existing cookies in your browser settings.</p>
+    <p>You can change your mind about statistics and maps at any time. If you turn them off, we delete the statistics cookies. Clear the Google Maps cookies in your browser settings.</p>
     <button class="button quiet" type="button" data-cookie-settings>Cookie settings</button>
     <h2>More about your information</h2>
     <p>Read our <a href="privacy.html">privacy policy</a>, or write to <Email to="compliance" />.</p>

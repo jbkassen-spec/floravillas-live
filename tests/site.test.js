@@ -224,3 +224,14 @@ test('the unit and contact pages keep visitors here, instead of sending them to 
   for (const page of pages.filter((p) => !p.startsWith('admin'))) assert.ok(!/href="https:\/\/[^"]*(property24|privateproperty)/.test(read(page)), page);
   for (const page of pages.filter((p) => /^unit-|-unit\.html$/.test(p) && !p.startsWith('admin'))) assert.match(read(page), /<form id="ask"/, page);
 });
+
+test('visitor statistics can run only on public pages, and never before consent', () => {
+  const counted = pages.filter((p) => /data-stats="GTM-/.test(read(p)));
+  assert.ok(counted.includes('index.html') && counted.includes('unit-130.html'));
+  for (const p of pages) {
+    const html = read(p);
+    assert.ok(!/<script[^>]+googletagmanager/.test(html), `${p} loads it without asking`);
+    assert.equal(/Content-Security-Policy"[^>]*googletagmanager/.test(html), counted.includes(p), p);
+    if (/^(admin|account|moving|listings|sign-in|setup|app)/.test(p)) assert.ok(!counted.includes(p), p);
+  }
+});
