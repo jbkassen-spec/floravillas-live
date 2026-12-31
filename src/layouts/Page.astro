@@ -3,7 +3,7 @@ import Logo from '../components/Logo.astro';
 import Email from '../components/Email.astro';
 import Photo from '../components/Photo.astro';
 import { site } from '../data/site.js';
-const { title, description, noindex = false, image = 'img/share.jpg', imageAlt = 'The pool and garden at Flora Villas', ld, crumbs = [], cover, portal } = Astro.props;
+const { title, description, noindex = false, image = 'img/share.jpg', imageAlt = 'The pool and garden at Flora Villas', ld, crumbs = [], cover, portal, app = portal === 'resident' } = Astro.props;
 const here = Astro.url.pathname.split('/').pop().replace(/\.html$/, '') || 'index';
 const live = Boolean(Astro.site);
 const canonical = live && new URL(here === 'index' ? './' : `${here}.html`, Astro.site).href;
@@ -53,9 +53,13 @@ const graph = live ? [
   <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  {app && <link rel="manifest" href="app.webmanifest" />}
+  {app && <meta name="apple-mobile-web-app-title" content="Flora Villas" />}
+  {app && <meta name="apple-mobile-web-app-capable" content="yes" />}
   <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
-  <script is:inline>try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+  <script is:inline>try{const t=localStorage.getItem('fv-theme');if(t)document.documentElement.dataset.theme=t}catch{}
+  if(/FloraVillasApp/.test(navigator.userAgent)||navigator.standalone||matchMedia('(display-mode: standalone)').matches)document.documentElement.classList.add('in-app')</script>
   {graph.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')} />}
 </head>
 <body data-portal={portal}>

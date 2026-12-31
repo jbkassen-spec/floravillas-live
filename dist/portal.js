@@ -48,7 +48,9 @@
   });
 
   /** Where each kind of login starts. */
-  const homes = { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
+  /** The app on a phone is for residents. Office work stays in the browser. */
+  const inApp = document.documentElement.classList.contains('in-app');
+  const homes = inApp ? { agent: ['listings.html', 'Your listings'] } : { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
   /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
   const staff = document.body.dataset.portal === 'staff' ? api('me').then(({ user }) => { document.body.dataset.role = user.role; return user; }) : null;
   staff?.catch(() => {}); // each page reports the problem itself
@@ -264,6 +266,15 @@
       list();
     };
 
+    /** Only a resident must have a unit. */
+    const byAccess = () => {
+      const must = $('p-role').value === 'resident';
+      $('p-unit').required = must;
+      $('p-unit-label').textContent = must ? 'Unit number' : 'Unit number, only if they have one here';
+      $('p-relation-box').hidden = !must && !$('p-unit').value.trim();
+    };
+    $('p-role').addEventListener('change', byAccess);
+    $('p-unit').addEventListener('input', byAccess);
     const openPerson = (p) => {
       editing = p;
       const form = $('person');
@@ -271,10 +282,11 @@
       form.querySelector('.message').textContent = '';
       $('person-title').textContent = p ? `Edit ${p.first_name} ${p.last_name}` : 'Add a person';
       if (p) for (const name of ['first_name', 'last_name', 'unit', 'relation', 'email', 'phone', 'role']) form.elements[name].value = p[name] || (name === 'relation' ? 'owner' : '');
+      byAccess();
       $('import').hidden = true;
       form.hidden = false;
       form.scrollIntoView({ block: 'center' });
-      $('p-first').focus({ preventScroll: true });
+      $(p ? 'p-first' : 'p-role').focus({ preventScroll: true });
     };
 
     $('add').addEventListener('click', () => openPerson(null));

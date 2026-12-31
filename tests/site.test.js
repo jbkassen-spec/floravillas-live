@@ -11,7 +11,7 @@ import { rand, inOrder, lowestPrice } from '../src/data/format.js';
 const dist = new URL('../dist/', import.meta.url);
 const pages = readdirSync(dist).filter((f) => f.endsWith('.html'));
 // Private pages: never indexed, never in the sitemap.
-const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'listing.html', 'setup.html'];
+const hidden = ['404.html', 'sign-in.html', 'account.html', 'admin.html', 'admin-bills.html', 'admin-meters.html', 'admin-moves.html', 'admin-scan.html', 'admin-overview.html', 'admin-unit.html', 'admin-report.html', 'moving.html', 'listings.html', 'admin-listings.html', 'listing.html', 'app.html', 'setup.html'];
 const read = (f) => readFileSync(new URL(f, dist), 'utf8');
 
 test('every local link, image, script and style exists and is relative', () => {
@@ -174,4 +174,11 @@ test('a deploy prepares the private folder once and never overwrites it', () => 
   run();
   assert.ok(!existsSync(file('setup-code.txt')), 'no new code once there is an admin');
   rmSync(home, { recursive: true });
+});
+
+test('residents can install the app, and the public pages do not offer it', () => {
+  const app = JSON.parse(read('app.webmanifest'));
+  assert.ok(existsSync(new URL(app.start_url, dist)) && app.display === 'standalone');
+  for (const icon of app.icons) assert.ok(existsSync(new URL(icon.src, dist)), icon.src);
+  for (const page of pages) assert.equal(read(page).includes('rel="manifest"'), ['account.html', 'moving.html', 'listings.html', 'sign-in.html', 'app.html'].includes(page), page);
 });

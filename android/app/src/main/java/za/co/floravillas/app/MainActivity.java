@@ -3,13 +3,10 @@ package za.co.floravillas.app;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
-import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -37,20 +34,18 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.webkit.JavaScriptReplyProxy;
-import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebViewFeature;
 
 import java.io.File;
 import java.util.Set;
 
-/** The Flora Villas website as an app, with a meter reader that works on the phone itself. */
+/** The Flora Villas pages for residents as an app. The meter reader's app is the same, with its own pages and extras. */
 public class MainActivity extends ComponentActivity {
     static final String HOST = BuildConfig.HOST;
-    private static final String START = "https://" + HOST + "/account.html";
+    private static final String START = "https://" + HOST + BuildConfig.START;
+    private static final Set<String> PAGES = Set.of(BuildConfig.PAGES);
     private static final Set<String> ORIGINS = Set.of("https://" + HOST, "https://www." + HOST);
 
-    private final MeterReader reader = new MeterReader();
+    private final Extras extras = new Extras();
     private WebView web;
     private View offline;
     private ValueCallback<Uri[]> waiting;
@@ -89,10 +84,9 @@ public class MainActivity extends ComponentActivity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         web.setDownloadListener((url, agent, disposition, type, length) -> download(url, disposition, type));
-        // Only our own pages can use the meter reader.
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(web, "FloraScan", ORIGINS, (view, message, origin, mainFrame, reply) -> scan(message.getData(), reply));
-        }
+        // The website leaves out what an app does not need.
+        if (BuildConfig.RESIDENTS) settings.setUserAgentString(settings.getUserAgentString() + " FloraVillasApp/1");
+        extras.attach(web, ORIGINS);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -107,19 +101,10 @@ public class MainActivity extends ComponentActivity {
         return "https".equals(uri.getScheme()) && uri.getHost() != null && ORIGINS.contains("https://" + uri.getHost()) && uri.getPort() == -1;
     }
 
-    private void scan(String base64, JavaScriptReplyProxy reply) {
-        Bitmap image = null;
-        try {
-            byte[] bytes = Base64.decode(base64 == null ? "" : base64, Base64.DEFAULT);
-            image = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-        } catch (IllegalArgumentException ignored) {
-            // Not a photo: the page gets the same answer as for a photo without text.
-        }
-        if (image == null) {
-            reply.postMessage("{\"lines\":[]}");
-            return;
-        }
-        reader.read(image).addOnCompleteListener(task -> reply.postMessage(task.isSuccessful() ? task.getResult() : "{\"lines\":[]}"));
+    /** Pages that open in the app. Everything else, such as the public website and office pages, opens in the browser. */
+    static boolean inside(Uri uri) {
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        return ours(uri) && (path.startsWith("/api/") || PAGES.contains(path));
     }
 
     private void open(Uri uri) {
@@ -187,8 +172,8 @@ public class MainActivity extends ComponentActivity {
     private final class Client extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (ours(request.getUrl())) return false;
-            if (request.isForMainFrame()) open(request.getUrl()); // other sites, email and phone links
+            if (inside(request.getUrl())) return false;
+            if (request.isForMainFrame()) open(request.getUrl()); // other pages and sites, email and phone links
             return request.isForMainFrame();
         }
 
@@ -244,7 +229,7 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onDestroy() {
         answer(null);
-        reader.close();
+        extras.close();
         web.destroy();
         super.onDestroy();
     }

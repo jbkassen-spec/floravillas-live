@@ -283,6 +283,11 @@ dt { font-weight: 500; }
 .use img { flex: none; width: 6rem; height: 4.75rem; border-radius: 4px; }
 [id$="-title"] { scroll-margin-top: calc(var(--top) + 0.5rem); }
 
+/* The app on a phone: only what a resident needs */
+:root:not(.in-app) .app-only, .in-app .not-app, .in-app footer, .in-app .cookies, .in-app .crumbs { display: none; }
+.in-app body:not([data-portal]) :is(.top nav, .units-link, .menu-button) { display: none; }
+.app-only a { display: inline-block; margin-inline-end: var(--s2); padding-block: 0.625rem; }
+
 /* Phone tabs */
 .tabs { display: none; }
 #totals { margin-block: var(--s2); }
@@ -424,7 +429,7 @@ body:not([data-role="admin"]) .edit, body[data-role="shareholder"] .reads, body[
   .explore-sheet { width: 100%; padding-inline: 1.25rem; }
 
   /* The greeting is a tag on the photo, and the amount floats over its edge */
-  body[data-portal="resident"] footer { padding-block-end: 4.25rem; }
+  body[data-portal="resident"] footer, .in-app body[data-portal="resident"] main { padding-block-end: 4.25rem; }
   .cover:has(+ .resident) { height: 19rem; }
   .cover:has(+ .resident) img { object-position: 60% 50%; }
   .sheet.resident { margin-block-start: calc(var(--top) - 19rem); padding-block-start: 0; background: none; }
