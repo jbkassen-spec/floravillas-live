@@ -50,6 +50,14 @@
   /** Where each kind of login starts. */
   /** The app on a phone is for residents. Office work stays in the browser. */
   const inApp = document.documentElement.classList.contains('in-app');
+  if (inApp) for (const name of ['gesturestart', 'gesturechange']) document.addEventListener(name, (e) => e.preventDefault(), { passive: false }); // iPhones ignore the zoom setting
+  // An iPhone shows nothing in an empty date box.
+  for (const box of document.querySelectorAll('input[type=date]')) {
+    const mark = () => box.toggleAttribute('data-empty', !box.value);
+    for (const name of ['input', 'change', 'blur']) box.addEventListener(name, mark);
+    box.form?.addEventListener('reset', () => setTimeout(mark));
+    mark();
+  }
   const homes = inApp ? { agent: ['listings.html', 'Your listings'] } : { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
   /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
   const staff = document.body.dataset.portal === 'staff' ? api('me').then(({ user }) => { document.body.dataset.role = user.role; return user; }) : null;
@@ -116,14 +124,14 @@
     $('hello').textContent = `Hello, ${user.first_name}`;
     $('hello-unit').textContent = user.unit ? `Unit ${user.unit}` : '';
     document.body.dataset.role = user.role;
-    $('to-listings').hidden = user.role !== 'admin' && !(user.unit && user.relation === 'owner');
+    $('more-listings').hidden = $('to-listings').hidden = user.role !== 'admin' && !(user.unit && user.relation === 'owner');
     const [href, label] = homes[user.role] || [];
     $('to-admin').hidden = !href;
     if (href) Object.assign($('to-admin').firstElementChild, { href, textContent: label });
     Promise.all([
       api('bills').then(showBills).catch((err) => { $('owe').textContent = err.message; }),
       api('meters').then((data) => { showMeters(data); showUsage(data); }).catch((err) => { $('meters').textContent = err.message; }),
-    ]).then(() => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }); // the menu links to parts of this page
+    ]).then(() => { if (location.hash && !phone.matches) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }); // the menu links to parts of this page
     $('confirm').hidden = user.details_confirmed;
     const rows = [
       ['Name', `${user.first_name} ${user.last_name}`], ['Unit', user.unit], ['You are the', user.relation],
@@ -170,7 +178,33 @@
         el('tbody', {}, ...m.readings.map((r) => el('tr', {}, ...[['Date', longDate(r.read_on)], ['Reading', `${plain(r.value)} ${units[m.kind]}`], ['Used', r.used === null ? 'Not known yet' : `${plain(r.used)} ${units[m.kind]}`]].map(([l, t]) => { const td = el('td', {}, el('span', { textContent: t })); if (l === 'Reading' && r.photo) td.firstChild.append(' ', el('a', { href: `api/photos/${r.id}`, target: '_blank', textContent: 'Photo' })); td.dataset.l = l; return td; })))))))
       : [el('p', { textContent: 'There are no readings for your unit yet.' })]));
   };
+  // On a phone, the dock shows one part of the account at a time, like screens in an app. On a wide screen it is one page.
+  const phone = matchMedia('(max-width: 700px)');
   if ($('account')) {
+    const views = { '#bills-title': 'bills', '#meters-title': 'meters', '#more': 'more' };
+    const show = () => {
+      const view = views[location.hash] || 'home';
+      document.body.dataset.view = view;
+      for (const a of document.querySelectorAll('.tabs a')) {
+        if (a.pathname === location.pathname && (views[a.hash] || 'home') === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      }
+      if (phone.matches) scrollTo({ top: 0, behavior: 'instant' });
+    };
+    show();
+    addEventListener('hashchange', () => {
+      if (phone.matches && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(show); else show();
+    });
+    const sizes = { '': 'Normal', large: 'Large', larger: 'Larger' };
+    const size = () => { $('text-now').textContent = sizes[document.documentElement.dataset.text] || 'Normal'; };
+    $('text-size').addEventListener('click', () => {
+      const all = Object.keys(sizes);
+      const next = all[(all.indexOf(document.documentElement.dataset.text || '') + 1) % all.length];
+      document.documentElement.dataset.text = next;
+      try { localStorage.setItem('fv-text', next); } catch { /* storage blocked: the choice lasts for this page */ }
+      size();
+    });
+    size();
+    $('dark').addEventListener('click', () => $('theme').click());
     api('me').then(({ user }) => showAccount(user), (err) => (err.status === 401 ? toSignIn() : ($('loading').textContent = err.message)));
     onSubmit($('new-password'), async (f) => { same(f); showAccount((await api('password', { password: f.password })).user); });
     onSubmit($('change-password'), async (f, message) => {

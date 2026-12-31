@@ -18,9 +18,9 @@ import Page from '../layouts/Page.astro';
     </form>
 
     <div id="home" hidden>
-      <div class="greeting"><h1 id="hello"></h1><p id="hello-unit" class="muted"></p></div>
-      <p id="to-admin" hidden><a href="admin-overview.html"></a></p>
-      <div class="now">
+      <div class="greeting" data-in="home"><h1 id="hello"></h1><p id="hello-unit" class="muted"></p></div>
+      <p id="to-admin" data-in="home" hidden><a href="admin-overview.html"></a></p>
+      <div class="now" data-in="home">
         <div class="owe not-agent" id="owe" aria-live="polite"><p>Loading your bills.</p></div>
         <div class="glance">
           <div id="to-listings" hidden>
@@ -36,17 +36,26 @@ import Page from '../layouts/Page.astro';
           </div>
         </div>
       </div>
-      <section class="part not-agent" aria-labelledby="bills-title">
+      <section class="part not-agent" data-in="bills" aria-labelledby="bills-title">
         <h2 id="bills-title">Bills</h2>
         <p id="no-bills" hidden>You have no bills here yet.</p>
         <ul id="bills" class="people"></ul>
         <p class="muted note" id="bills-note" hidden>A payment can take a few days to show here.</p>
       </section>
-      <section class="part not-agent" aria-labelledby="meters-title">
+      <section class="part not-agent" data-in="meters" aria-labelledby="meters-title">
         <h2 id="meters-title">Meters</h2>
         <div id="meters"></div>
       </section>
-      <div class="detail">
+      <div id="more" class="on-phone" data-in="more">
+        <h2>More</h2>
+        <ul class="menu-list">
+          <li id="more-listings" hidden><a href="listings.html">Sell or let your apartment</a></li>
+          <li><button type="button" id="text-size">Text size</button><span id="text-now" class="muted">Normal</span></li>
+          <li><button type="button" id="dark">Light or dark</button></li>
+          <li><button type="button" data-sign-out>Sign out</button></li>
+        </ul>
+      </div>
+      <div class="detail" data-in="more">
         <div>
           <h2>Your details</h2>
           <div id="confirm" class="notice">
@@ -63,7 +72,7 @@ import Page from '../layouts/Page.astro';
         </div>
         <dl id="details"></dl>
       </div>
-      <details class="password-box">
+      <details class="password-box" data-in="more">
         <summary><h3>Change your password</h3></summary>
         <form id="change-password" class="form narrow" novalidate>
           <label for="current">Current password</label>
@@ -76,7 +85,7 @@ import Page from '../layouts/Page.astro';
           <p class="message" role="status"></p>
         </form>
       </details>
-      <p class="note"><a class="not-app" href="app.html">Put Flora Villas on your phone</a><span class="app-only"><a href="privacy.html">Privacy policy</a> <a href="terms.html">Terms of use</a></span></p>
+      <p class="note" data-in="more"><a class="not-app" href="app.html">Put Flora Villas on your phone</a><span class="app-only"><a href="privacy.html">Privacy policy</a> <a href="terms.html">Terms of use</a></span></p>
     </div>
   </section>
   <script is:inline src="portal.js" defer></script>
