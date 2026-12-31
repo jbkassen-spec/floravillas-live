@@ -31,10 +31,13 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             export FV_KEYSTORE="$RUNNER_TEMP/release.keystore"
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FV_KEYSTORE"
-            ./gradlew --no-daemon :app:lintLiveRelease :app:assembleStagingRelease :app:assembleLiveRelease :app:assembleMetersRelease
+            ./gradlew --no-daemon :app:lintLiveRelease :app:assembleStagingRelease :app:assembleLiveRelease :app:assembleMetersRelease :app:bundleLiveRelease :app:bundleMetersRelease
             cp app/build/outputs/apk/staging/release/*.apk out/flora-villas-test.apk
             cp app/build/outputs/apk/live/release/*.apk out/flora-villas.apk
             cp app/build/outputs/apk/meters/release/*.apk out/flora-villas-meters.apk
+            # The Play Store takes these two.
+            cp app/build/outputs/bundle/liveRelease/*.aab out/flora-villas-play-store.aab
+            cp app/build/outputs/bundle/metersRelease/*.aab out/flora-villas-meters-play-store.aab
             rm -f "$FV_KEYSTORE"
           else
             echo "::notice::No signing key yet, so these are trial builds, not for residents. Uninstall the old one before installing a new one."
@@ -45,12 +48,12 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: flora-villas-app, path: android/out, if-no-files-found: error }
-      - name: Add the APK to the release
+      - name: Add the apps to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" android/out/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" android/out/* --clobber --repo "$GITHUB_REPOSITORY"
 
   phone:
     # Opens both apps on a virtual phone, and checks that the meter app can read digits.

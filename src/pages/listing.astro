@@ -1,4 +1,5 @@
 ---
+import { file } from '../data/files.js';
 import Page from '../layouts/Page.astro';
 ---
 <Page title="Apartment at Flora Villas, Florida, Roodepoort" description="One apartment for sale or to rent at Flora Villas, listed by its owner or agency." noindex>
@@ -7,5 +8,5 @@ import Page from '../layouts/Page.astro';
     <h1>Apartment at Flora Villas</h1>
     <div id="l-body"><p>Loading this apartment.</p></div>
   </article>
-  <script is:inline src="listings.js" defer></script>
+  <script is:inline src={file('listings.js')} defer></script>
 </Page>

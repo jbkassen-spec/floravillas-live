@@ -6,7 +6,7 @@ const facts = [unit.floor, '2 bedrooms', unit.size && `${unit.size} m²`].filter
 ---
 <li class="tile">
   <a href={`${unit.slug}.html`}>
-    <Photo id={unit.photos[0][0]} sizes="(max-width: 700px) 100vw, 300px" style={`view-transition-name:${unit.slug}`} />
+    <Photo id={unit.photos[0][0]} sizes="(max-width: 700px) 80vw, 300px" style={`view-transition-name:${unit.slug}`} />
     <p class="price">{rand(unit.price)}</p>
     <h3>{unit.name}</h3>
     <p class="muted">{facts.join(', ')}</p>

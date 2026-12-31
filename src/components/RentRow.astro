@@ -7,7 +7,7 @@ const facts = [flat.floor, '2 bedrooms', '1 bathroom', flat.size && `${flat.size
 ---
 <li class="unit">
   <div class="unit-in">
-    {flat.photo ? <Photo id={flat.photo} alt={`${flat.name}, to rent at Flora Villas`} sizes="(max-width: 700px) 100vw, 400px" /> : <span></span>}
+    {flat.photo ? <Photo id={flat.photo} alt={`${flat.name}, to rent at Flora Villas`} sizes="(max-width: 700px) 80vw, 400px" /> : <span></span>}
     <div class="unit-text">
       <h3>{flat.name}</h3>
       <p class="muted">Available from {longDate(flat.available)}</p>

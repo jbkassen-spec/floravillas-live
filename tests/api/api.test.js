@@ -533,7 +533,7 @@ test('each kind of login is signed out after its own time without activity', asy
     assert.equal((await v.call('me')).status, 401, `${role} stays signed out`);
   }
   const { left } = (await admin.call('me')).body;
-  assert.ok(left > 1770 && left <= 1800, `admin: ${left}`);
+  assert.ok(left > 1765 && left <= 1800, `admin: ${left}`); // activity is saved every 30 seconds
 });
 
 /** What an authenticator app shows. Written separately from the server's own version. */

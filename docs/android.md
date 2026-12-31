@@ -18,18 +18,13 @@ GitHub builds these apps on each release. They can be installed side by side.
 
 Without a signing key, the first two are called `-trial` instead. Do not give trial builds to residents: a newer one cannot update an older one. To install, download the file on an Android phone and allow the browser to install apps when asked.
 
-Both resident versions tell the website that they are an app, and it leaves out what residents do not need. A link to any other page opens in the browser. Someone from the office who signs in to the app sees only their own account.
+The residents' app has no code of its own. It shows the website full screen in the phone's own browser, which Google calls a Trusted Web Activity. So notifications, PDF bills and the camera work as in the browser, and a website update updates the app too. The meter reader's app is a web view with its own digit reader.
+
+The website must name the app and its key in `public/.well-known/assetlinks.json`. Without that, the app works but shows an address bar and cannot send notifications under its own name. Trial builds always show the address bar.
 
 ## Signing key
 
-Android accepts an update only if it is signed with the same key, so keep the key and its passwords safe. If you lose it, everyone has to uninstall and reinstall. Create it once on a computer:
-
-```sh
-keytool -genkeypair -v -keystore floravillas.keystore -alias floravillas -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 floravillas.keystore
-```
-
-Add these repository secrets: `ANDROID_KEYSTORE_BASE64` with the output of the second command, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Never commit the keystore.
+See [play-store.md](play-store.md). Never commit the keystore.
 
 ## Reading meters
 

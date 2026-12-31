@@ -1,4 +1,5 @@
 ---
+import { file } from '../data/files.js';
 import Page from '../layouts/Page.astro';
 import Crumbs from '../components/Crumbs.astro';
 import Email from '../components/Email.astro';
@@ -39,5 +40,5 @@ const trail = [['To rent', 'to-rent.html']];
     </ul>
     <p>Tell us as soon as it is let or sold, so that we can take it off.</p>
   </article>
-  <script is:inline src="listings.js" defer></script>
+  <script is:inline src={file('listings.js')} defer></script>
 </Page>

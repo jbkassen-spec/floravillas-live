@@ -3,6 +3,12 @@ plugins { id 'com.android.application' }
 // The release key comes from GitHub secrets. Without it, only the test build can be made.
 def keyFile = System.getenv('FV_KEYSTORE')
 
+/** The residents' app has no code of its own: only a name and the website it shows. */
+def residents = { flavor, name, site ->
+    flavor.manifestPlaceholders = [appName: name, host: site]
+    flavor.resValue 'string', 'asset_statements', '[{\\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://' + site + '\\"}}]'
+}
+
 android {
     namespace 'za.co.floravillas.app'
     compileSdk 36
@@ -27,25 +33,16 @@ android {
     buildFeatures { buildConfig true }
     // Three apps that can sit side by side: the residents' app for the live site and for the test site,
     // and the meter reader's app, which reads digits in a photo.
-    def residentPages = '{"/account.html", "/sign-in.html", "/moving.html", "/listings.html", "/privacy.html", "/terms.html"}'
     flavorDimensions = ['site']
     productFlavors {
         staging {
             dimension 'site'
             applicationIdSuffix '.staging'
-            manifestPlaceholders = [appName: 'Flora Villas test']
-            buildConfigField 'String', 'HOST', '"floravilla.otgr.co.za"'
-            buildConfigField 'String', 'START', '"/account.html"'
-            buildConfigField 'String[]', 'PAGES', residentPages
-            buildConfigField 'boolean', 'RESIDENTS', 'true'
+            residents(delegate, 'Flora Villas test', 'floravilla.otgr.co.za')
         }
         live {
             dimension 'site'
-            manifestPlaceholders = [appName: 'Flora Villas']
-            buildConfigField 'String', 'HOST', '"floravillas.co.za"'
-            buildConfigField 'String', 'START', '"/account.html"'
-            buildConfigField 'String[]', 'PAGES', residentPages
-            buildConfigField 'boolean', 'RESIDENTS', 'true'
+            residents(delegate, 'Flora Villas', 'floravillas.co.za')
         }
         meters {
             dimension 'site'
@@ -54,12 +51,13 @@ android {
             buildConfigField 'String', 'HOST', '"floravillas.co.za"'
             buildConfigField 'String', 'START', '"/admin-scan.html"'
             buildConfigField 'String[]', 'PAGES', '{"/admin-scan.html", "/admin-meters.html", "/sign-in.html", "/account.html", "/privacy.html", "/terms.html"}'
-            buildConfigField 'boolean', 'RESIDENTS', 'false'
         }
     }
     sourceSets {
-        staging.java.srcDirs += 'src/residents/java'
-        live.java.srcDirs += 'src/residents/java'
+        for (site in [staging, live]) {
+            site.manifest.srcFile 'src/residents/AndroidManifest.xml'
+            site.res.srcDirs += 'src/residents/res'
+        }
     }
     buildTypes {
         release {
@@ -75,8 +73,10 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.activity:activity:1.13.1'
-    implementation 'androidx.webkit:webkit:1.18.0'
+    liveImplementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    stagingImplementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    metersImplementation 'androidx.activity:activity:1.13.1'
+    metersImplementation 'androidx.webkit:webkit:1.18.0'
     // Reads text on the phone itself. The model is inside the app, so photos are not sent to Google.
     metersImplementation 'com.google.mlkit:text-recognition:16.0.1'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
