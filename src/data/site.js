@@ -19,5 +19,5 @@ export const site = {
   units: 132,
   pricesChecked: '30 December 2026',
   // Change these when a page's facts change: the sitemap tells search engines, and a date that moves for nothing is ignored.
-  updated: { home: '2026-12-30', units: '2026-12-30', guides: '2026-12-30', legal: '2026-12-30' },
+  updated: { home: '2026-12-31', units: '2026-12-30', guides: '2026-12-31', legal: '2026-12-30' },
 };

@@ -67,7 +67,7 @@ const emailOf = (input) => {
   return email;
 };
 const person = (input) => {
-  const role = choice(input, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader'], 'resident');
+  const role = choice(input, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader', 'agent'], 'resident');
   const given = text(input, 'unit', 'Unit number', 5, role === 'resident');
   const unit = given === null ? null : unitNumber(given);
   const email = emailOf(input);
@@ -145,6 +145,27 @@ class Api {
     const u = await this.user();
     if (!roles.includes(u.role)) throw new Fail(403, 'Your login cannot open this.');
     return u;
+  }
+  /** Owners list their own unit. Agencies and admins can list any unit. */
+  async lister() {
+    const u = await this.user();
+    if (!['admin', 'agent'].includes(u.role) && !(u.unit && u.relation === 'owner')) throw new Fail(403, 'Only owners and agencies can list an apartment. Ask the office if your details are wrong.');
+    return u;
+  }
+  /** The listing, if this person may change it. */
+  async ownListing(id, u) {
+    const l = await this.one('SELECT * FROM listings WHERE id = ?', id);
+    if (!l || (u.role !== 'admin' && l.user_id !== u.id)) throw new Fail(404, 'That listing was not found.');
+    return l;
+  }
+  /** Adds the photos and leaves out what is not for everyone. With "state", also what its owner may see. */
+  async listingRows(rows, state = false) {
+    const photos = await this.all('SELECT id, listing_id FROM listing_photos ORDER BY id');
+    return rows.map((l) => ({
+      ...Object.fromEntries(['id', 'deal', 'unit', 'price', 'deposit', 'levies', 'available_on', 'floor', 'size', 'parking', 'about', 'contact_name', 'contact_phone', 'url'].map((k) => [k, l[k]])),
+      photos: photos.filter((p) => p.listing_id === l.id).map((p) => p.id),
+      ...(state && { status: l.status, office_note: l.office_note, expires_on: l.expires_on, expired: l.status === 'live' && l.expires_on < localDay() }),
+    }));
   }
   /** Counts this try before checking it, so that parallel guesses are counted too. */
   async countTry(login) {
@@ -288,11 +309,13 @@ class Api {
       if (this.request.headers.get('X-FloraVillas') !== '1') throw new Fail(403, 'This request is not allowed.');
       const upload = route === 'POST admin/bills/#/file';
       const photo = route === 'POST admin/meter-photo';
+      const picture = route === 'POST listings/#/photo';
+      if (picture) await this.lister();
       if (upload || photo) await this.only('admin', ...(photo ? ['reader'] : [])); // before reading a large file
       raw = new Uint8Array(await this.request.arrayBuffer());
       // One D1 row holds at most 2 MB, so files are smaller here than on the live site.
       if (upload && raw.length > 1900000) throw new Fail(413, raw.length > 5 * 1024 * 1024 ? 'The PDF is larger than 5 MB.' : 'The test site takes PDFs of up to 1.9 MB.');
-      if (!upload && raw.length > (photo ? 2600000 : 300000)) throw new Fail(413, photo ? 'The photo is too large.' : 'That is too much at once.');
+      if (!upload && raw.length > (photo || picture ? 2600000 : 300000)) throw new Fail(413, photo || picture ? 'The photo is too large.' : 'That is too much at once.');
       if (!upload) {
         try { input = JSON.parse(new TextDecoder().decode(raw)); } catch { input = null; }
         if (input === null || typeof input !== 'object') throw new Fail(400, 'The request could not be read.');
@@ -304,6 +327,39 @@ class Api {
     return result instanceof Response ? result : json(200, result);
   }
 }
+
+// ---------- listings ----------
+const LISTING_DAYS = 60;
+const LISTING_PHOTOS = 8;
+const inDays = (n) => localDay(now() + n * DAY);
+/** Whole rands: "R 550 000" and "550000" are fine. */
+const wholeRand = (input, key, label, required) => {
+  const v = text(input, key, label, 20, required);
+  if (v === null) return null;
+  const m = v.replace(/[\u00a0 ]/g, '').match(/^R?([1-9]\d{0,7})$/i);
+  if (!m) throw new Fail(422, `${label} must be a whole amount in rand, such as 6500.`);
+  return Number(m[1]);
+};
+const listingInput = (input, u) => {
+  const deal = choice(input, 'deal', 'For sale or to rent', ['sale', 'rent'], '');
+  const size = text(input, 'size', 'Size', 4, false);
+  if (size !== null && (!/^\d+$/.test(size) || Number(size) < 15 || Number(size) > 400)) throw new Fail(422, 'Size must be a number of square metres, such as 80.');
+  const phone = text(input, 'contact_phone', 'Phone number for buyers or tenants', 30);
+  if (!/^\+?[\d ()-]+$/.test(phone) || phone.replace(/\D/g, '').length < 9) throw new Fail(422, 'Phone number for buyers or tenants is not valid.');
+  const url = text(input, 'url', 'Link to the advert', 300, false);
+  if (url !== null && !(url.startsWith('https://') && URL.canParse(url))) throw new Fail(422, 'Link to the advert must start with https://');
+  const row = {
+    deal, unit: ['admin', 'agent'].includes(u.role) ? unitNumber(input.unit) : u.unit,
+    price: wholeRand(input, 'price', deal === 'sale' ? 'Price' : 'Rent', true),
+    deposit: deal === 'rent' ? wholeRand(input, 'deposit', 'Deposit', false) : null, levies: deal === 'sale' ? wholeRand(input, 'levies', 'Levies', false) : null,
+    available_on: text(input, 'available_on', 'Available from', 10, false) === null ? null : day(input, 'available_on', 'Available from'),
+    floor: text(input, 'floor', 'Floor', 20, false) === null ? null : choice(input, 'floor', 'Floor', ['ground floor', 'first floor', 'second floor', 'top floor'], ''),
+    size: size === null ? null : Number(size), parking: text(input, 'parking', 'Parking', 60, false), about: text(input, 'about', 'Description', 800),
+    contact_name: text(input, 'contact_name', 'Contact name', 80), contact_phone: phone, url,
+  };
+  if (input.agreed !== true) throw new Fail(422, 'Confirm that you may advertise this apartment, its photos and the phone number.');
+  return row;
+};
 
 /** Shareholders see portfolios and finances, but not phone numbers, emails or login names. */
 const hideContacts = (row, viewer) => {
@@ -376,7 +432,7 @@ const routes = {
     if (a.env.SETUP_KEY.length < 24) throw new Fail(403, 'Add a setup key of at least 24 characters to the config file first.');
     if (await a.one("SELECT 1 AS x FROM users WHERE role = 'admin' LIMIT 1")) throw new Fail(403, 'Setup is already done.');
     await a.countTry('setup');
-    if (typeof input.key !== 'string' || !await same(a.env.SETUP_KEY, input.key)) throw new Fail(403, 'The setup key is wrong.');
+    if (typeof input.key !== 'string' || !await same(a.env.SETUP_KEY, input.key)) throw new Fail(403, 'The setup code is wrong.');
     const p = person({ ...input, role: 'admin' });
     const login = a.newLogin(p, await a.everyone());
     const password = goodPassword(input.password, { login, email: p.email });
@@ -735,6 +791,88 @@ const routes = {
     const done = await a.run("UPDATE moves SET status = ?, office_note = ?, owner_agreed = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status IN ('waiting','approved')", approve ? 'approved' : 'declined', note, Number(agreed), admin.id, now(), id);
     if (!done.meta.changes) throw new Fail(409, 'This move was already declined or cancelled.');
     await a.audit(admin.id, approve ? 'move_approved' : 'move_declined', m.user_id, `move ${id}`).run();
+    return { ok: true };
+  },
+
+  // ---------- listings ----------
+  // Open to everyone: this feeds the public pages.
+  async 'GET listings'(a) { return { listings: await a.listingRows(await a.all("SELECT l.* FROM listings l JOIN users u ON u.id = l.user_id WHERE l.status = 'live' AND l.expires_on >= ? AND u.active = 1 ORDER BY l.id DESC LIMIT 200", localDay())) }; },
+  async 'GET listing-photos/#'(a, input, id) {
+    const p = await a.one('SELECT p.file, l.status, l.expires_on, l.user_id, u.active FROM listing_photos p JOIN listings l ON l.id = p.listing_id JOIN users u ON u.id = l.user_id WHERE p.id = ?', id);
+    const open = p && p.status === 'live' && p.expires_on >= localDay() && p.active;
+    const u = p && !open ? await a.user().catch(() => null) : null;
+    if (!open && !(u && (u.role === 'admin' || u.id === p.user_id))) throw new Fail(404, 'That photo was not found.');
+    return file((await a.one('SELECT data FROM files WHERE name = ?', p.file)).data, 'image/jpeg', { 'Content-Security-Policy': "default-src 'none'; sandbox", ...(open && { 'Cache-Control': 'public, max-age=3600' }) });
+  },
+  async 'GET listings/mine'(a) {
+    const u = await a.lister();
+    return { listings: await a.listingRows(await a.all('SELECT * FROM listings WHERE user_id = ? ORDER BY id DESC', u.id), true) };
+  },
+  async 'POST listings'(a, input) {
+    const u = await a.lister();
+    const row = listingInput(input, u);
+    const mine = await a.all('SELECT unit, deal FROM listings WHERE user_id = ?', u.id);
+    if (mine.some((m) => m.unit === row.unit && m.deal === row.deal)) throw new Fail(409, `You already have a listing for unit ${row.unit}. Change that one instead.`);
+    if (u.role !== 'admin' && mine.length >= (u.role === 'agent' ? 40 : 4)) throw new Fail(429, 'You have too many listings. Remove one first.');
+    Object.assign(row, { user_id: u.id, status: u.role === 'admin' ? 'live' : 'waiting', expires_on: inDays(LISTING_DAYS), created_at: now() });
+    const made = await a.run(`INSERT INTO listings (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(',')})`, ...Object.values(row));
+    await a.audit(u.id, 'listing_added', u.id, `listing ${made.meta.last_row_id}, unit ${row.unit}, ${row.deal}`).run();
+    return { id: made.meta.last_row_id };
+  },
+  // A change by anyone but an admin has to be approved again.
+  async 'POST listings/#'(a, input, id) {
+    const u = await a.lister();
+    const l = await a.ownListing(id, u);
+    const row = listingInput(input, u);
+    if (u.role !== 'admin') row.status = 'waiting';
+    await a.env.DB.batch([a.sql(`UPDATE listings SET ${Object.keys(row).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(row), id), a.audit(u.id, 'listing_changed', l.user_id, `listing ${id}`)]);
+    return { ok: true };
+  },
+  async 'POST listings/#/photo'(a, input, id) {
+    const u = await a.lister();
+    await a.ownListing(id, u);
+    const bytes = fromBase64(input.photo);
+    if (!bytes.length) throw new Fail(422, 'The photo is missing.');
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Fail(422, 'The photo could not be read. Take it again.');
+    if (new TextDecoder('latin1').decode(bytes.slice(0, 65536)).includes('Exif\0\0')) throw new Fail(422, 'This photo may show where it was taken. Add it on the listing page, which removes that.');
+    if ((await a.one('SELECT COUNT(*) AS n FROM listing_photos WHERE listing_id = ?', id)).n >= LISTING_PHOTOS) throw new Fail(422, `A listing can have at most ${LISTING_PHOTOS} photos.`);
+    const name = `${randomHex(16)}.jpg`;
+    const [, added] = await a.env.DB.batch([a.sql('INSERT INTO files (name, data) VALUES (?, ?)', name, bytes.buffer), a.sql('INSERT INTO listing_photos (listing_id, file) VALUES (?,?)', id, name), a.sql("UPDATE listings SET status = CASE WHEN ? THEN status ELSE 'waiting' END WHERE id = ?", Number(u.role === 'admin'), id)]);
+    return { id: added.meta.last_row_id };
+  },
+  async 'POST listing-photos/#/remove'(a, input, id) {
+    const u = await a.lister();
+    const p = await a.find('listing_photos', id, 'That photo was not found.');
+    await a.ownListing(p.listing_id, u);
+    await a.env.DB.batch([a.sql('DELETE FROM listing_photos WHERE id = ?', id), a.sql('DELETE FROM files WHERE name = ?', p.file)]);
+    return { ok: true };
+  },
+  async 'POST listings/#/renew'(a, input, id) {
+    const l = await a.ownListing(id, await a.lister());
+    if (l.status !== 'live') throw new Fail(409, 'Only a listing on the website can be renewed.');
+    await a.run('UPDATE listings SET expires_on = ? WHERE id = ?', inDays(LISTING_DAYS), id);
+    return { expires_on: inDays(LISTING_DAYS) };
+  },
+  async 'POST listings/#/remove'(a, input, id) {
+    const u = await a.lister();
+    const l = await a.ownListing(id, u);
+    await a.env.DB.batch([
+      a.sql('DELETE FROM files WHERE name IN (SELECT file FROM listing_photos WHERE listing_id = ?)', id), a.sql('DELETE FROM listing_photos WHERE listing_id = ?', id),
+      a.sql('DELETE FROM listings WHERE id = ?', id), a.audit(u.id, 'listing_removed', l.user_id, `listing ${id}, unit ${l.unit}, ${l.deal}`),
+    ]);
+    return { ok: true };
+  },
+  async 'GET admin/listings'(a) {
+    await a.admin();
+    const all = await a.all("SELECT l.*, u.first_name, u.last_name, u.role, u.unit AS home, u.relation FROM listings l JOIN users u ON u.id = l.user_id ORDER BY l.status = 'waiting' DESC, l.id DESC");
+    return { listings: (await a.listingRows(all, true)).map((l, i) => ({ ...l, by: `${all[i].first_name} ${all[i].last_name}`, by_kind: { agent: 'agency', admin: 'admin' }[all[i].role] || `${all[i].relation} of unit ${all[i].home}` })) };
+  },
+  async 'POST admin/listings/#/decide'(a, input, id) {
+    const admin = await a.admin();
+    const l = await a.ownListing(id, admin);
+    const approve = input.approve === true;
+    const note = text(input, 'note', 'Reason', 500, !approve);
+    await a.env.DB.batch([a.sql('UPDATE listings SET status = ?, office_note = ?, expires_on = ? WHERE id = ?', approve ? 'live' : 'declined', note, inDays(LISTING_DAYS), id), a.audit(admin.id, approve ? 'listing_approved' : 'listing_declined', l.user_id, `listing ${id}`)]);
     return { ok: true };
   },
 };

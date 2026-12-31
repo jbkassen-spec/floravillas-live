@@ -34,7 +34,7 @@ const questions = [
   ['How much are the levies?', `Advertised levies run from ${rand(Math.min(...levies))} to ${rand(Math.max(...levies))} a month. They differ by unit, so ask the agency for a recent levy statement.`],
   ['Will I pay transfer duty?', `Not at these prices. SARS charges no transfer duty on homes up to ${rand(1210000)}. You still pay the attorney’s transfer costs, and bond costs if you use one.`],
   ['Can I keep a pet?', 'At least one unit is advertised as no pets. Ask for the complex’s conduct rules before you make an offer.'],
-  ['Can I rent at Flora Villas?', 'Some owners let their apartments, usually through a rental agency. This site lists only units for sale, so look for Flora Villas under Florida or Florida Lake on the property portals.'],
+  ['Can I rent at Flora Villas?', 'Yes, when an owner has one to let. Owners and agencies let the apartments themselves. See the page for apartments to rent, which also says what to ask before you sign.', ['to-rent.html', 'Apartments to rent']],
   ['How do I view a unit?', 'Open the unit and follow the link to its advert. The selling agency will arrange a time with you.'],
 ];
 const ld = (url) => [
@@ -123,6 +123,6 @@ const ld = (url) => [
       <h2>Good to know before you buy</h2>
       <p class="after"><a href="buying-an-apartment.html">Read the buying guide</a></p>
     </div>
-    <div>{questions.map(([q, a]) => <details><summary><h3>{q}</h3></summary><p>{a}</p></details>)}</div>
+    <div>{questions.map(([q, a, link]) => <details><summary><h3>{q}</h3></summary><p>{a}{link && <> <a href={link[0]}>{link[1]}</a></>}</p></details>)}</div>
   </section>
 </Page>

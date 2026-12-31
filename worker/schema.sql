@@ -31,3 +31,11 @@ CREATE TABLE IF NOT EXISTS moves (
   office_note TEXT, decided_by INTEGER, decided_at INTEGER, created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS moves_day ON moves (move_on);
+
+-- Apartments for sale and to rent. A listing belongs to the owner or agency who added it.
+CREATE TABLE IF NOT EXISTS listings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id), deal TEXT NOT NULL, unit TEXT NOT NULL, price INTEGER NOT NULL, deposit INTEGER, levies INTEGER,
+  available_on TEXT, floor TEXT, size INTEGER, parking TEXT, about TEXT NOT NULL, contact_name TEXT NOT NULL, contact_phone TEXT NOT NULL, url TEXT,
+  status TEXT NOT NULL DEFAULT 'waiting', office_note TEXT, expires_on TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (user_id, unit, deal)
+);
+CREATE TABLE IF NOT EXISTS listing_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE, file TEXT NOT NULL);

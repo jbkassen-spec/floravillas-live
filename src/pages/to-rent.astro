@@ -1,0 +1,43 @@
+---
+import Page from '../layouts/Page.astro';
+import Crumbs from '../components/Crumbs.astro';
+import Email from '../components/Email.astro';
+import RentRow from '../components/RentRow.astro';
+import rentals from '../data/rentals.json';
+const trail = [['To rent', 'to-rent.html']];
+---
+<Page cover="b17" crumbs={trail} title="Apartments to rent at Flora Villas, Florida, Roodepoort" description="Apartments to rent at Flora Villas, a secure garden complex near Florida Lake, Roodepoort, what to ask before you sign, and how owners can list one here.">
+  <article class="wrap block first sheet guide">
+    <Crumbs {trail} />
+    <h1>Apartments to rent at Flora Villas</h1>
+    <ul class="units" data-listings="rent" hidden></ul>
+    {rentals.length
+      ? <ul class="units">{rentals.map((flat) => <RentRow {flat} />)}</ul>
+      : <p class="lead" data-none>No apartments are listed to rent here at the moment. Owners and their agencies let the apartments themselves, so new ones may appear on the property portals first, under Florida or Florida Lake.</p>}
+
+    <h2>What you share</h2>
+    <p>Residents share the garden, swimming pool, playground, thatched lapa and braai area. Guards are on duty day and night. <a href="florida-roodepoort.html">See what is nearby</a>.</p>
+
+    <h2>What to ask before you sign</h2>
+    <ul>
+      <li>What the rent includes, and what you pay for water, electricity, sewerage and refuse.</li>
+      <li>The deposit, any other fees, and when you get the deposit back.</li>
+      <li>Which parking bay is yours.</li>
+      <li>The complex’s conduct rules, above all on pets and visitors.</li>
+      <li>Who to call when something breaks.</li>
+    </ul>
+    <p>See the apartment and meet the owner or agency there before you pay anything. Moving in needs the body corporate’s approval at least 48 hours before a truck comes.</p>
+
+    <h2>List your apartment</h2>
+    <p>If you own an apartment here and have a login, <a href="listings.html" rel="nofollow">add your listing online</a>. Agencies can ask us for a login. You can also write to <Email to="general" /> with:</p>
+    <ul>
+      <li>the unit number, floor, size and parking</li>
+      <li>the rent and deposit, or the asking price</li>
+      <li>the date it is available</li>
+      <li>photos that you took or have permission to use</li>
+      <li>the name and phone number, or the advert, that people should use</li>
+    </ul>
+    <p>Tell us as soon as it is let or sold, so that we can take it off.</p>
+  </article>
+  <script is:inline src="listings.js" defer></script>
+</Page>

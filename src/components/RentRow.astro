@@ -1,0 +1,20 @@
+---
+// One apartment to rent, from src/data/rentals.json. The person letting it gives us the details and photo.
+import Photo from './Photo.astro';
+import { rand, longDate } from '../data/format.js';
+const { flat } = Astro.props;
+const facts = [flat.floor, '2 bedrooms', '1 bathroom', flat.size && `${flat.size} m²`, flat.parking].filter(Boolean);
+---
+<li class="unit">
+  <div class="unit-in">
+    {flat.photo ? <Photo id={flat.photo} alt={`${flat.name}, to rent at Flora Villas`} sizes="(max-width: 700px) 100vw, 400px" /> : <span></span>}
+    <div class="unit-text">
+      <h3>{flat.name}</h3>
+      <p class="muted">Available from {longDate(flat.available)}</p>
+      <p>{facts.join(', ')}</p>
+      {flat.text && <p>{flat.text}</p>}
+      <p><a href={flat.url || flat.phoneHref} rel="noopener">{flat.contact}</a></p>
+    </div>
+    <div class="unit-price"><p class="price">{rand(flat.rent)}</p><p class="muted">a month{flat.deposit && `, deposit ${rand(flat.deposit)}`}</p></div>
+  </div>
+</li>

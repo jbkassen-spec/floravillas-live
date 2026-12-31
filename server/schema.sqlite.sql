@@ -146,6 +146,37 @@ CREATE TABLE IF NOT EXISTS reading_photos (
   FOREIGN KEY (owner_id) REFERENCES users(id)
 );
 
+-- Apartments for sale and to rent. A listing belongs to the owner or agency who added it.
+CREATE TABLE IF NOT EXISTS listings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  deal TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  deposit INTEGER NULL,
+  levies INTEGER NULL,
+  available_on TEXT NULL,
+  floor TEXT NULL,
+  size INTEGER NULL,
+  parking TEXT NULL,
+  about TEXT NOT NULL,
+  contact_name TEXT NOT NULL,
+  contact_phone TEXT NOT NULL,
+  url TEXT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting',
+  office_note TEXT NULL,
+  expires_on TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS listing_photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  listing_id INTEGER NOT NULL,
+  file TEXT NOT NULL,
+  FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS users_unit ON users (unit);
 CREATE INDEX IF NOT EXISTS login_attempts_login_at ON login_attempts (login, at);
 CREATE INDEX IF NOT EXISTS login_attempts_ip_at ON login_attempts (ip, at);

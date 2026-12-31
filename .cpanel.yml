@@ -8,3 +8,5 @@ deployment:
 # The accounts code goes next to public_html, never inside it.
     - /bin/mkdir -p $HOME/floravillas-app
     - /bin/cp -R server/. $HOME/floravillas-app/
+# Makes the private folder, its settings and a one-time setup code, if they are not there yet.
+    - /bin/sh $HOME/floravillas-app/first-setup.sh

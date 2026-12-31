@@ -13,6 +13,7 @@ require __DIR__ . '/money.php';
 require __DIR__ . '/moves.php';
 require __DIR__ . '/photos.php';
 require __DIR__ . '/overview.php';
+require __DIR__ . '/listings.php';
 
 const COOKIE = 'fv_session';
 const TEMP_DAYS = 30;
@@ -62,6 +63,14 @@ function config(): array
 function onFile(?array $config = null): bool
 {
     return (($config ?? config())['sqlite'] ?? null) === true;
+}
+
+/** The code that creates the first admin: from the config file, or from the file that the deploy made. */
+function setupCode(): string
+{
+    $key = (string) (config()['setup_key'] ?? '');
+    $file = dirname(__DIR__) . '/floravillas-private/setup-code.txt';
+    return $key !== '' || !is_file($file) ? $key : trim((string) file_get_contents($file));
 }
 
 function openFile(): PDO
@@ -203,7 +212,7 @@ function choice(array $in, string $key, string $label, array $allowed, string $d
 /** The details an admin enters for one person. */
 function person(array $in): array
 {
-    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader'], 'resident');
+    $role = choice($in, 'role', 'Access', ['resident', 'shareholder', 'admin', 'reader', 'agent'], 'resident');
     $unit = text($in, 'unit', 'Unit number', 5, $role === 'resident');
     if ($unit !== null && !preg_match('/^[1-9][0-9]{0,3}[A-Za-z]?$/', $unit)) {
         throw new Fail(422, 'Unit number must be a number, such as 130.');
@@ -405,10 +414,14 @@ if ($method === 'POST') {
     }
     $upload = $route === 'POST admin/bills/#/file';
     $photo = $route === 'POST admin/meter-photo';
+    $picture = $route === 'POST listings/#/photo';
+    if ($picture) {
+        requireLister();
+    }
     if ($upload || $photo) {
         requireRole('admin', ...($photo ? ['reader'] : [])); // before reading a large file
     }
-    $limit = $upload ? MAX_FILE : ($photo ? (int) (MAX_PHOTO * 1.4) : 300000);
+    $limit = $upload ? MAX_FILE : ($photo || $picture ? (int) (MAX_PHOTO * 1.4) : 300000);
     $raw = (string) file_get_contents('php://input', false, null, 0, $limit + 1);
     if (strlen($raw) > $limit) {
         throw new Fail(413, $upload ? 'The PDF is larger than 5 MB.' : 'That is too much at once.');
@@ -425,20 +438,21 @@ moneyRoutes($route, $id, $in, $raw);
 moveRoutes($route, $id, $in);
 photoRoutes($route, $id, $in);
 overviewRoutes($route);
+listingRoutes($route, $id, $in);
 
 switch ($route) {
     case 'POST setup':
         // Works once: creates the first admin. Needs the key from the private config file.
-        $key = (string) (config()['setup_key'] ?? '');
-        if (strlen($key) < 24) {
-            throw new Fail(403, 'Add a setup key of at least 24 characters to the config file first.');
-        }
+        $key = setupCode();
         if (q("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1")->fetchColumn()) {
             throw new Fail(403, 'Setup is already done.');
         }
+        if (strlen($key) < 24) {
+            throw new Fail(403, 'There is no setup code of at least 24 characters. Put one in setup-code.txt, in the floravillas-private folder.');
+        }
         countTry('setup');
-        if (!is_string($in['key'] ?? null) || !hash_equals($key, $in['key'])) {
-            throw new Fail(403, 'The setup key is wrong.');
+        if (!is_string($in['key'] ?? null) || !hash_equals($key, trim($in['key']))) {
+            throw new Fail(403, 'The setup code is wrong.');
         }
         $p = person(['role' => 'admin'] + $in);
         $login = newLogin($p);
@@ -448,6 +462,8 @@ switch ($route) {
             [$login, $p['first_name'], $p['last_name'], $p['email'], $p['phone'], $p['unit'], $p['relation'], hashOf($password), at(), at()]
         );
         audit(null, 'first_admin', (int) db()->lastInsertId(), $login);
+        @touch(dirname(__DIR__) . '/floravillas-private/setup-done');
+        @unlink(dirname(__DIR__) . '/floravillas-private/setup-code.txt');
         send(200, ['login' => $login]);
 
     case 'POST login':

@@ -11,8 +11,10 @@ const ld = (url) => [{ '@type': 'ItemList', name: 'Apartments for sale at Flora 
   <section class="wrap block first sheet">
     <h1>Apartments for sale at Flora Villas, Florida, Roodepoort</h1>
     <p class="lead">Every unit has two bedrooms and one bathroom. Open one for photos, monthly costs and the selling agency.</p>
+    <ul class="units" data-listings="sale" hidden></ul>
     <ul class="units">{all.map((unit) => <UnitRow {unit} />)}</ul>
     <p class="muted note">Prices and levies are as advertised, checked on {site.pricesChecked}. Confirm them with the agency before you make an offer.</p>
-    <p class="after">First time buying in a complex? <a href="buying-an-apartment.html">Read the buying guide</a>, or see <a href="florida-roodepoort.html">what is nearby in Florida</a>.</p>
+    <p class="after">Own an apartment here? <a href="to-rent.html">List it to sell or to let</a>. First time buying in a complex? <a href="buying-an-apartment.html">Read the buying guide</a>, or see <a href="florida-roodepoort.html">what is nearby in Florida</a>.</p>
   </section>
+  <script is:inline src="listings.js" defer></script>
 </Page>

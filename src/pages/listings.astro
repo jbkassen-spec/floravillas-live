@@ -1,0 +1,45 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page cover="b17" portal="resident" title="Sell or let your apartment, Flora Villas" description="Listings of Flora Villas owners and agencies." noindex>
+  <section class="wrap block first sheet account" id="listings">
+    <p class="muted" id="loading">Loading your listings.</p>
+    <div id="page" hidden>
+      <h1>Sell or let an apartment</h1>
+      <p class="lead">Add it here with your own photos. The office checks it, and then it shows on the website for 60 days. You can renew it at any time.</p>
+      <p class="message" id="page-message" role="status"></p>
+      <p><button class="button" type="button" id="new-listing">Add a listing</button></p>
+      <form id="listing" class="form panel" hidden novalidate>
+        <h2 id="listing-title" tabindex="-1">Add a listing</h2>
+        <div class="fields">
+          <div><label for="l-deal">Do you want to sell or let?</label><select id="l-deal" name="deal"><option value="sale">Sell</option><option value="rent">Let</option></select></div>
+          <div id="l-unit-box"><label for="l-unit">Unit number</label><input id="l-unit" name="unit" inputmode="numeric" maxlength="5" autocomplete="off" /></div>
+          <div><label for="l-price" id="l-price-label">Asking price in rand</label><input id="l-price" name="price" inputmode="numeric" maxlength="20" autocomplete="off" required /></div>
+          <div data-for="rent"><label for="l-deposit">Deposit in rand</label><input id="l-deposit" name="deposit" inputmode="numeric" maxlength="20" autocomplete="off" /></div>
+          <div data-for="sale"><label for="l-levies">Levies a month in rand</label><input id="l-levies" name="levies" inputmode="numeric" maxlength="20" autocomplete="off" /></div>
+          <div><label for="l-from">Available from</label><input id="l-from" name="available_on" type="date" /></div>
+          <div><label for="l-floor">Floor</label><select id="l-floor" name="floor"><option value="">Choose</option><option value="ground floor">Ground floor</option><option value="first floor">First floor</option><option value="second floor">Second floor</option><option value="top floor">Top floor</option></select></div>
+          <div><label for="l-size">Size in m²</label><input id="l-size" name="size" inputmode="numeric" maxlength="4" autocomplete="off" /></div>
+          <div><label for="l-parking">Parking</label><input id="l-parking" name="parking" maxlength="60" placeholder="One covered bay" autocomplete="off" /></div>
+        </div>
+        <label for="l-about">Describe the apartment</label>
+        <textarea id="l-about" name="about" rows="5" maxlength="800" required></textarea>
+        <div class="fields">
+          <div><label for="l-name">Who should people contact?</label><input id="l-name" name="contact_name" maxlength="80" required /></div>
+          <div><label for="l-phone">Phone number to show on the website</label><input id="l-phone" name="contact_phone" type="tel" maxlength="30" required /></div>
+        </div>
+        <label for="l-url">Link to an advert, if there is one</label>
+        <input id="l-url" name="url" type="url" maxlength="300" placeholder="https://" autocomplete="off" />
+        <h3>Photos</h3>
+        <p class="muted">Up to 8. The first one is the main photo.</p>
+        <ul id="l-photos" class="thumbs"></ul>
+        <p><label class="button quiet pick" for="l-files">Add photos</label><input id="l-files" type="file" accept="image/*" multiple class="unseen" /></p>
+        <label class="tick"><input type="checkbox" id="l-agreed" /> I own this apartment or the owner has asked me to advertise it, I took these photos or may use them, and this phone number may be shown on the website</label>
+        <div class="buttons"><button class="button" type="submit">Send to the office</button><button class="button quiet" type="button" data-close>Cancel</button></div>
+        <p class="message" role="status"></p>
+      </form>
+      <ul id="my-listings" class="people"></ul>
+    </div>
+  </section>
+  <script is:inline src="portal.js" defer></script>
+</Page>

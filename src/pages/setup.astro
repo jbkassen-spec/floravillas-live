@@ -4,10 +4,10 @@ import Page from '../layouts/Page.astro';
 <Page cover="b17" title="Set up accounts, Flora Villas" description="One-time setup page for Flora Villas accounts." noindex>
   <section class="wrap block first sheet signin">
     <h1>Set up accounts</h1>
-    <p>This works once. It prepares the database and creates the first admin.</p>
+    <p>This works once and creates the first admin. The code is in <strong>setup-code.txt</strong>, in the private folder on the server.</p>
     <form id="setup" class="form" novalidate>
-      <label for="key">Setup key from the config file</label>
-      <input id="key" name="key" type="password" autocomplete="off" required />
+      <label for="key">Setup code</label>
+      <input id="key" name="key" type="text" autocapitalize="none" spellcheck="false" autocomplete="off" required />
       <label for="s-first">Your first name</label>
       <input id="s-first" name="first_name" autocomplete="given-name" required />
       <label for="s-last">Your surname</label>

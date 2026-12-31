@@ -48,7 +48,7 @@
   });
 
   /** Where each kind of login starts. */
-  const homes = { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'] };
+  const homes = { admin: ['admin-overview.html', 'Go to the admin pages'], shareholder: ['admin-overview.html', 'See all portfolios'], reader: ['admin-scan.html', 'Read meters'], agent: ['listings.html', 'Your listings'] };
   /** Office pages wait for this, so that buttons a person may not use never show. The server checks every request too. */
   const staff = document.body.dataset.portal === 'staff' ? api('me').then(({ user }) => { document.body.dataset.role = user.role; return user; }) : null;
   staff?.catch(() => {}); // each page reports the problem itself
@@ -66,6 +66,14 @@
   const monthName = (period) => new Date(`${period}-15T12:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const today = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // South African time
   const billState = (b) => (b.paid ? 'Paid' : b.due_on < today() ? `Was due ${longDate(b.due_on)}` : `Due ${longDate(b.due_on)}`);
+  /** Shrinks the photo. Drawing it again also removes the place where it was taken. */
+  const shrink = async (file) => {
+    const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  };
   const units = { electricity: 'kWh', water: 'kl' };
   const plain = (n) => String(Number(n));
 
@@ -105,6 +113,8 @@
     if (user.must_change) return $('new1').focus();
     $('hello').textContent = `Hello, ${user.first_name}`;
     $('hello-unit').textContent = user.unit ? `Unit ${user.unit}` : '';
+    document.body.dataset.role = user.role;
+    $('to-listings').hidden = user.role !== 'admin' && !(user.unit && user.relation === 'owner');
     const [href, label] = homes[user.role] || [];
     $('to-admin').hidden = !href;
     if (href) Object.assign($('to-admin').firstElementChild, { href, textContent: label });
@@ -148,7 +158,7 @@
           el('p', { className: 'muted', textContent: `Read on ${longDate(last.read_on)}` })));
     }));
   };
-  const roleNames = { shareholder: 'shareholder', admin: 'admin or trustee', reader: 'meter reader' };
+  const roleNames = { shareholder: 'shareholder', admin: 'admin or trustee', reader: 'meter reader', agent: 'agency' };
   const showMeters = ({ meters }) => {
     $('meters').replaceChildren(...(meters.length ? meters.map((m) => el('div', { className: 'meter' },
       el('h3', { textContent: `${m.kind === 'water' ? 'Water' : 'Electricity'}${m.active ? '' : ', old meter'}` }),
@@ -450,6 +460,136 @@
     });
   }
 
+  // ---------- listings ----------
+  const listingState = (l) => (l.status === 'waiting' ? 'Waiting for the office' : l.status === 'declined' ? 'Not approved' : l.expired ? `Ended on ${longDate(l.expires_on)}` : `On the website until ${longDate(l.expires_on)}`);
+  const priced = (l) => `${l.deal === 'rent' ? 'To rent' : 'For sale'}, ${rand(l.price * 100).slice(0, -3)}${l.deal === 'rent' ? ' a month' : ''}`;
+
+  if ($('listings')) {
+    const form = $('listing');
+    const say = (text) => { $('page-message').textContent = text; };
+    let user, editing, photos;
+    const byDeal = () => {
+      const deal = $('l-deal').value;
+      $('l-price-label').textContent = deal === 'rent' ? 'Rent a month in rand' : 'Asking price in rand';
+      for (const box of form.querySelectorAll('[data-for]')) box.hidden = box.dataset.for !== deal;
+    };
+    const showPhotos = () => $('l-photos').replaceChildren(...photos.map((p, i) => {
+      const remove = el('button', { type: 'button', textContent: 'Remove' });
+      remove.setAttribute('aria-label', `Remove photo ${i + 1}`);
+      remove.addEventListener('click', () => { photos.splice(i, 1); showPhotos(); });
+      return el('li', {}, el('img', { src: p.url, alt: `Photo ${i + 1}` }), remove);
+    }));
+    const open = (l) => {
+      form.reset();
+      form.querySelector('.message').textContent = '';
+      editing = l || null;
+      photos = (l?.photos || []).map((id) => ({ id, url: `api/listing-photos/${id}` }));
+      $('listing-title').textContent = l ? `Change the listing for unit ${l.unit}` : 'Add a listing';
+      $('l-name').value = `${user.first_name} ${user.last_name}`;
+      $('l-phone').value = user.phone || '';
+      if (l) for (const [k, v] of Object.entries(l)) if (form.elements[k]) form.elements[k].value = v ?? '';
+      form.querySelector('[type=submit]').textContent = user.role === 'admin' ? 'Put it on the website' : 'Send to the office';
+      byDeal();
+      showPhotos();
+      form.hidden = false;
+      $('listing-title').focus();
+    };
+    const load = async () => {
+      const { listings } = await api('listings/mine');
+      $('my-listings').replaceChildren(...(listings.length ? listings.map((l) => {
+        const change = el('button', { type: 'button', textContent: 'Change' });
+        change.addEventListener('click', () => open(l));
+        const renew = el('button', { type: 'button', textContent: 'Renew for 60 days' });
+        renew.addEventListener('click', () => api(`listings/${l.id}/renew`, {}).then((r) => { say(`Unit ${l.unit} stays on the website until ${longDate(r.expires_on)}.`); return load(); }).catch((err) => say(err.message)));
+        const remove = el('button', { type: 'button', textContent: 'Remove' });
+        sure(remove, 'Tap again to remove it', () => api(`listings/${l.id}/remove`, {}).then(() => { say(`The listing for unit ${l.unit} is gone.`); return load(); }).catch((err) => say(err.message)));
+        return el('li', {}, el('div', {}, el('h3', { textContent: `Unit ${l.unit}` }), el('p', { className: 'muted', textContent: priced(l) })),
+          el('div', {}, el('p', { textContent: listingState(l) }), l.office_note && l.status !== 'waiting' ? el('p', { className: 'muted', textContent: l.office_note }) : null),
+          el('div', { className: 'row-actions' }, change, l.status === 'live' ? renew : null, remove));
+      }) : [el('li', { textContent: 'You have no listings yet.' })]));
+    };
+    $('new-listing').addEventListener('click', () => open());
+    $('l-deal').addEventListener('change', byDeal);
+    for (const b of form.querySelectorAll('[data-close]')) b.addEventListener('click', () => { form.hidden = true; });
+    $('l-files').addEventListener('change', async () => {
+      const message = form.querySelector('.message');
+      message.textContent = '';
+      const files = [...$('l-files').files];
+      $('l-files').value = '';
+      for (const file of files) {
+        if (photos.length >= 8) { message.textContent = 'Only 8 photos fit in a listing.'; break; }
+        try { photos.push({ url: await shrink(file) }); } catch { message.textContent = `${file.name} could not be opened. Try another photo.`; }
+      }
+      showPhotos();
+    });
+    onSubmit(form, async (f, message) => {
+      const body = { ...f, agreed: $('l-agreed').checked };
+      if (editing) await api(`listings/${editing.id}`, body);
+      else editing = { id: (await api('listings', body)).id, unit: f.unit || user.unit, photos: [] }; // if a photo fails, trying again goes on with this one
+      for (const id of [...editing.photos]) if (!photos.some((p) => p.id === id)) {
+        await api(`listing-photos/${id}/remove`, {});
+        editing.photos.splice(editing.photos.indexOf(id), 1);
+      }
+      for (const [i, p] of photos.entries()) if (!p.id) {
+        message.textContent = `Sending photo ${i + 1} of ${photos.length}.`;
+        p.id = (await api(`listings/${editing.id}/photo`, { photo: p.url.slice(p.url.indexOf(',') + 1) })).id;
+        editing.photos.push(p.id);
+      }
+      form.hidden = true;
+      say(user.role === 'admin' ? 'Saved. It is on the website now.' : 'Sent. The office will check it, and the answer shows here.');
+      await load();
+      $('page-message').scrollIntoView({ block: 'center' });
+    });
+    api('me').then(async (r) => {
+      ({ user } = r);
+      if (user.must_change) return location.replace('account.html');
+      document.body.dataset.role = user.role;
+      const any = ['admin', 'agent'].includes(user.role);
+      $('l-unit-box').hidden = !any;
+      $('l-unit').required = any;
+      await load();
+      $('loading').hidden = true;
+      $('page').hidden = false;
+    }).catch((err) => (err.status === 401 ? toSignIn() : ($('loading').textContent = err.message)));
+  }
+
+  // ---------- admin: listings ----------
+  if ($('admin-listings')) {
+    const say = (text) => { $('page-message').textContent = text; };
+    const card = (l) => {
+      const cents = (n) => n && rand(n * 100).slice(0, -3);
+      const note = el('input', { type: 'text', maxLength: 500, id: `note-${l.id}`, value: l.office_note || '' });
+      const label = el('label', { textContent: 'Note to the person who added it. Needed if you decline.' });
+      label.htmlFor = note.id;
+      const message = el('p', { className: 'message' });
+      message.setAttribute('role', 'status');
+      const decide = (approve) => api(`admin/listings/${l.id}/decide`, { approve, note: note.value }).then(() => { say(`Unit ${l.unit}: ${approve ? 'on the website' : 'declined'}.`); return load(); }).catch((err) => { message.textContent = err.message; });
+      const yes = el('button', { type: 'button', className: 'button', textContent: l.status === 'waiting' ? 'Approve' : 'Put it on the website' });
+      yes.addEventListener('click', () => decide(true));
+      const no = el('button', { type: 'button', className: 'button quiet', textContent: l.status === 'live' ? 'Take it off' : 'Decline' });
+      sure(no, 'Tap again to confirm', () => decide(false));
+      const gone = el('button', { type: 'button', className: 'button quiet', textContent: 'Delete' });
+      sure(gone, 'Tap again to delete', () => api(`listings/${l.id}/remove`, {}).then(() => { say(`The listing for unit ${l.unit} is deleted.`); return load(); }).catch((err) => { message.textContent = err.message; }));
+      const on = l.status === 'live' && !l.expired;
+      return el('li', {}, el('h3', { textContent: `Unit ${l.unit}` }), el('p', { textContent: priced(l) }), el('p', { className: 'muted', textContent: listingState(l) }),
+        el('ul', { className: 'thumbs' }, ...l.photos.map((id, i) => el('li', {}, el('a', { href: `api/listing-photos/${id}`, target: '_blank' }, el('img', { src: `api/listing-photos/${id}`, alt: `Photo ${i + 1} of unit ${l.unit}`, loading: 'lazy' }))))),
+        el('p', { textContent: l.about }),
+        facts([['Added by', `${l.by}, ${l.by_kind}`], ['Contact', `${l.contact_name}, ${l.contact_phone}`], ['Deposit', cents(l.deposit)], ['Levies', cents(l.levies)], ['Available', l.available_on && longDate(l.available_on)], ['Floor', l.floor], ['Size', l.size && `${l.size} m²`], ['Parking', l.parking], ['Advert', l.url]]),
+        el('div', { className: 'form' }, label, note, el('div', { className: 'buttons' }, on ? null : yes, l.status === 'declined' ? null : no, l.status === 'waiting' ? null : gone), message));
+    };
+    const fill = (id, list, empty) => $(id).replaceChildren(...(list.length ? list.map(card) : [el('li', { textContent: empty })]));
+    const load = async () => {
+      const { listings } = await api('admin/listings');
+      const on = (l) => l.status === 'live' && !l.expired;
+      $('loading').hidden = true;
+      $('page').hidden = false;
+      fill('waiting', listings.filter((l) => l.status === 'waiting'), 'Nothing is waiting.');
+      fill('live', listings.filter(on), 'No listings are on the website.');
+      fill('past', listings.filter((l) => l.status !== 'waiting' && !on(l)), 'Nothing here yet.');
+    };
+    staff.then(() => load()).catch(adminOnly);
+  }
+
   // ---------- admin: moves ----------
   if ($('admin-moves')) {
     let coming = [];
@@ -511,15 +651,6 @@
     let texts = [];
     let typed = false;
     let asked = 0;
-
-    /** Shrinks the photo. Drawing it again also removes the place where it was taken. */
-    const shrink = async (file) => {
-      const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-      const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
-      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.82);
-    };
 
     /** The Android app reads text on the phone itself. A browser cannot, so there the person types. */
     const readText = (base64) => new Promise((resolve) => {
